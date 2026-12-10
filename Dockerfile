@@ -7,11 +7,10 @@
 # one, so it stays portable.
 #
 # To refresh (picks up Debian security updates, which is the only way they
-# reach this image — apart from the pinned stopgap block in the runtime
-# stage, there is no apt-get upgrade below):
+# reach this image — there is no apt-get upgrade below):
 #   docker manifest inspect python:3.14-slim | head
 # then update BOTH FROM lines together.
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS builder
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58 AS builder
 
 # uv from its official image, pinned like the base: `pip install uv` took
 # whatever PyPI served at build time.
@@ -23,23 +22,7 @@ RUN uv sync --frozen --no-dev --no-group desktop
 
 # ── runtime ──────────────────────────────────────────────────────────────────
 # Same digest as the builder stage above — keep them in lockstep.
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
-
-# TEMPORARY exact-version upgrades from trixie-security, because the newest
-# python:3.14-slim (2026-11-27, the digest above) still ships OpenSSL 3.5.9
-# and zstd 1.5.7+dfsg-1: CVE-2026-107494 / CVE-2026-124709 (OpenSSL) and
-# CVE-2026-124851 (zstd, which Python 3.14's compression.zstd links).
-# Versions are pinned, not a blanket `apt-get upgrade`, so a rebuild stays
-# reproducible. Debian's security archive keeps only the newest build, so this
-# fails loudly once these are superseded. When it does, or once a base digest
-# already carries them, refresh the FROM digests and delete this block.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        libssl3t64=3.5.10-1~deb13u1 \
-        openssl=3.5.10-1~deb13u1 \
-        openssl-provider-legacy=3.5.10-1~deb13u1 \
-        libzstd1=1.5.7+dfsg-1+deb13u1 \
-    && rm -rf /var/lib/apt/lists/*
+FROM python:3.14-slim@sha256:38252129834048ebaf378a26f982717f92dc6328708291e8638eb3d9c5940e58
 
 # Run as a non-root user. UID matches the deployment manifest's
 # securityContext.runAsUser so volume permissions line up.
