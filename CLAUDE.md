@@ -78,9 +78,9 @@ Repo-specific guidance for coding sessions.
   `eccube.productsClassCategories` JSON, not the HTML. Slow: ~14 s a search
   from the cluster, so capped at 4 requests in flight and kept out of
   decklist pricing: `decklists=False` in the registry),
-  `azumaya.py` (EC-CUBE 3; listings carry no set, so each English NM match
-  costs one product-page fetch for its code (`DMR-0050E`) and categories,
-  remembered per process by product id),
+  `azumaya.py` (EC-CUBE; each listing's product code (`DMR-0050E`) is its
+  set + collector number, old sets under Wizards' original codes (`Al` →
+  `ALL`), mapped in `_OLD_SET_CODES`),
   `registry.py` (the `Shop` NamedTuple registry incl. the `marketplace`
   flag + parallel `collect_prices()` fan-out), and one module per shop.
 - `mtgcompare/sealed/`

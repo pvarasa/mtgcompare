@@ -1,166 +1,128 @@
 """Azumaya (カードショップあずまや, azumayamtg.com) MTG scraper.
 
-An EC-CUBE 3 shop. Search is ``/products/list?name=<card>&disp_number=128``
-(the largest page size offered; pages are ``pageno``), and it lists only
-in-stock products. Each product is one (printing × language × finish), with
-a small table of its conditions — NM, NM-, SP, MP — each with its own price
-and stock::
+An EC-CUBE shop. Search is ``/products/list?name=<card>&disp_number=120``
+(pages are ``pageno``), and it lists only in-stock products. Each product
+is one (printing × language × finish), rendered as an ``a.az-card``::
 
-    [ENG]意志の力/Force of Will            NM 19990円 在庫：1
-    [Foil][ENG]砕骨の巨人/Bonecrusher Giant
-    [ENG]秘密を掘り下げる者/Delver of Secrets // 昆虫の逸脱者/Insectile Aberration
-    [プロモ][ENG]対抗呪文/Counterspell
+    <a class="az-card" href=".../products/detail/233164">
+      <div class="az-tags"><span class="az-tag az-tag--lang">ENG</span></div>
+      <div class="az-card__name">意志の力/Force of Will</div>
+      <div class="az-card__code">DMR-0050E</div>
+      <ul class="az-rows">
+        <li><span class="az-st">NM</span> <b class="az-rows__p">15,990<small>円</small></b>
+            <span class="az-rows__s">残り2</span></li>          (or "在庫 4")
+        <li class="is-out">... 在庫 0</li>
 
-The title says nothing about the set. That is only on the product's own
-page, as the product code (``DMR-0050E``: set, collector number, language,
-an ``F`` for foil) and its categories. Some codes use Azumaya's own
-abbreviations (``Al``, ``RV``, ``MPSAKH``) but the set's category then names
-the real one — ``アライアンス(Alliances/AL/ALL)`` — or is an English set
-name (``Amonkhet Invocations``) that the Scryfall enrichment maps; promos
-and The List have no code at all (``The List(MB,The List)``).
+Foils carry ``is-foil`` on the card and a ``Foil`` / ``サージ`` tag.
 
-So each English non-foil NM listing that matches the card costs one more
-request (~0.5 s from Japan, ~1.8 s from the cluster). They run 4 at a time,
-and a product's set never changes, so it is remembered per process: a
-staple's second search fetches nothing but the list page. A product page
-that fails fails the search (``ScraperFetchError``) rather than caching
-rows without a set for a day.
+The product code is the printing: set, collector number, then the language
+(``E``/``J``) and an ``F`` for foil. Most sets use their real code
+(``DMR``, ``a25``); pre-Eighth-Edition sets use the old two-letter codes
+(``Al-0042E`` for Alliances), which ``_OLD_SET_CODES`` maps. Old sets are
+also numbered the shop's own way (Alliances Force of Will is "42",
+Scryfall's 28): the Scryfall enrichment drops a number the set doesn't
+have and matches the printing without it.
+
+The site was redesigned on or before 2026-12-14. Until then listings had no
+set at all and each English NM match cost one product-page fetch for its
+code; the product pages no longer carry the code in a parseable place, but
+the listing now does.
 
 Split cards are listed as ``Fire+Ice`` (``SPLIT_JOINER``).
 
-``parse_search_html`` and ``parse_detail_html`` are pure and are what the
-tests exercise.
+``parse_search_html`` is pure and is what the tests exercise.
 """
 import re
-import threading
-from concurrent.futures import ThreadPoolExecutor
-from typing import NamedTuple
 
-import requests
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
-from .html_base import (
-    HtmlSearchScrapper,
-    ScraperFetchError,
-    node_text_ws,
-    raise_for_response,
-    retry_after_s,
-    to_usd,
-)
+from .html_base import HtmlSearchScrapper, node_text_ws, to_usd
 from .names import matched_name
 from .variants import normalize_number
 
 SHOP_NAME = "Azumaya"
 BASE_URL = "https://azumayamtg.com"
 SEARCH_URL = f"{BASE_URL}/products/list"
-DETAIL_URL = f"{BASE_URL}/products/detail/{{id}}"
 
-_HEAD_RE = re.compile(r"^((?:\[[^\[\]]*\]|[^\[\]\s/]*\])+)")
-_TAG_RE = re.compile(r"\[?([^\[\]]+)\]")
 _FOIL_TAG_RE = re.compile(r"foil|エッチング|サージ", re.IGNORECASE)
-_DETAIL_ID_RE = re.compile(r"/products/detail/(\d+)")
 _PRICE_RE = re.compile(r"([\d,]+)\s*円")
-_STOCK_RE = re.compile(r"在庫[:：]\s*(\d+)")
+_STOCK_RE = re.compile(r"(?:在庫|残り)[:：]?\s*(\d+)")
 _CODE_RE = re.compile(r"^([A-Za-z0-9]+)-(\d+)")
-_SET_LIKE_RE = re.compile(r"[A-Z0-9]{3,4}")
-# "アライアンス(Alliances/AL/ALL)", "The List(MB,The List)".
-_CATEGORY_ALIASES_RE = re.compile(r"[(（]([^()（）]+)[)）]\s*$")
 
-_DETAIL_WORKERS = 4
-
-
-class Listing(NamedTuple):
-    product_id: str
-    card: str
-    price_jpy: float
-    stock: int
-    link: str
-
-
-class Printing(NamedTuple):
-    set: str | None
-    number: str | None
+# Pre-Eighth-Edition sets under Wizards' original codes, as Azumaya still
+# uses them → Scryfall's codes. A wrong or missing entry is harmless: the
+# enrichment only keeps a set code that one of the card's printings has.
+_OLD_SET_CODES = {
+    "BE": "LEB", "AN": "ARN", "AQ": "ATQ", "RV": "3ED", "LG": "LEG",
+    "DK": "DRK", "FE": "FEM", "4E": "4ED", "4FBB": "4BB", "IA": "ICE",
+    "CH": "CHR", "HL": "HML", "AL": "ALL", "MI": "MIR", "VI": "VIS",
+    "5E": "5ED", "WL": "WTH", "TP": "TMP", "ST": "STH", "EX": "EXO",
+    "UZ": "USG", "UL": "ULG", "6E": "6ED", "UD": "UDS", "MM": "MMQ",
+    "NE": "NEM", "PR": "PCY", "IN": "INV", "PS": "PLS", "7E": "7ED",
+    "AP": "APC", "OD": "ODY", "TO": "TOR", "JU": "JUD", "ON": "ONS",
+    "LE": "LGN", "SC": "SCG", "8E": "8ED", "9E": "9ED",
+    # Masterpiece Series, by the block they shipped in.
+    "MPSKLD": "MPS", "MPSAKH": "MP2",
+}
 
 
-def _title_tags(title: str) -> tuple[list[str], str]:
-    """``[Foil][ENG]意志の力/Force of Will`` → (["Foil", "ENG"], name).
-    Tolerates the odd unbalanced bracket (``[サージ][Foil]JPN]``)."""
-    head = _HEAD_RE.match(title)
-    if head is None:
-        return [], title
-    return [t.strip() for t in _TAG_RE.findall(head.group(1))], title[head.end():]
+def _printing(code: str) -> tuple[str, str] | None:
+    """``DMR-0050E`` → ("DMR", "50"); None for promos without a code."""
+    m = _CODE_RE.match(code)
+    if m is None:
+        return None
+    prefix = m.group(1).upper()
+    return _OLD_SET_CODES.get(prefix, prefix), normalize_number(m.group(2)) or m.group(2)
 
 
-def parse_search_html(html: str | bytes, card_name: str) -> list[Listing]:
+def parse_search_html(html: str | bytes, card_name: str, fx: float) -> list[dict]:
     """English non-foil NM in-stock listings of ``card_name`` on one page."""
     tree = HTMLParser(html)
-    listings: list[Listing] = []
-    for item in tree.css("div.product_item"):
-        link_el = item.css_first("a")
-        name_el = item.css_first(".item_name")
-        if link_el is None or name_el is None:
+    records: list[dict] = []
+    for item in tree.css("a.az-card"):
+        href = (item.attributes.get("href") or "").strip()
+        name_el = item.css_first(".az-card__name")
+        code_el = item.css_first(".az-card__code")
+        if not href or name_el is None or code_el is None:
             continue
-        href = (link_el.attributes.get("href") or "").strip()
-        pid = _DETAIL_ID_RE.search(href)
-        if pid is None:
-            continue
-        tags, name = _title_tags(node_text_ws(name_el))
+        tags = [t.text(strip=True) for t in item.css(".az-tags span")]
         if "ENG" not in tags:
             continue
-        if any(_FOIL_TAG_RE.search(t) and t.lower() != "non-foil" for t in tags):
+        foil = "is-foil" in (item.attributes.get("class") or "").split()
+        if foil or any(_FOIL_TAG_RE.search(t) and t.lower() != "non-foil" for t in tags):
             continue
-        card = matched_name(name, card_name)
-        if card is None:
+        card = matched_name(node_text_ws(name_el), card_name)
+        printing = _printing(code_el.text(strip=True))
+        if card is None or printing is None:
             continue
-        for row in item.css("tbody tr"):
-            cells = row.css("td")
-            if len(cells) < 3 or cells[0].text(strip=True) != "NM":
+        for row in item.css("ul.az-rows > li"):
+            if "is-out" in (row.attributes.get("class") or "").split():
                 continue
-            price = _PRICE_RE.search(node_text_ws(cells[1]))
-            stock = _STOCK_RE.search(node_text_ws(cells[2]))
+            cond = row.css_first(".az-st")
+            price_el = row.css_first(".az-rows__p")
+            stock_el = row.css_first(".az-rows__s")
+            if cond is None or cond.text(strip=True) != "NM" or price_el is None or stock_el is None:
+                continue
+            price = _PRICE_RE.search(node_text_ws(price_el))
+            stock = _STOCK_RE.search(node_text_ws(stock_el))
             if price is None or stock is None or int(stock.group(1)) <= 0:
                 continue
-            listings.append(Listing(
-                product_id=pid.group(1),
-                card=card,
-                price_jpy=float(price.group(1).replace(",", "")),
-                stock=int(stock.group(1)),
-                link=href if href.startswith("http") else f"{BASE_URL}{href}",
-            ))
-    return listings
-
-
-def parse_detail_html(html: str | bytes) -> Printing:
-    """Set and collector number from a product page."""
-    tree = HTMLParser(html)
-    code_el = tree.css_first("#item_code_default")
-    code = _CODE_RE.match(code_el.text(strip=True) if code_el is not None else "")
-    categories = [a.text(strip=True) for a in tree.css("#relative_category_box li a")]
-
-    aliased = None
-    english_name = None
-    for name in categories:
-        m = _CATEGORY_ALIASES_RE.search(name)
-        if m:
-            aliased = re.split(r"[/,]", m.group(1))[-1].strip()
-        elif name.isascii() and not english_name:
-            english_name = name
-
-    prefix = code.group(1).upper() if code else None
-    if aliased:
-        mtg_set = aliased
-    elif prefix and _SET_LIKE_RE.fullmatch(prefix):
-        mtg_set = prefix
-    else:
-        mtg_set = english_name or prefix
-    return Printing(set=mtg_set, number=normalize_number(code.group(2)) if code else None)
-
-
-# product id → Printing. A product's printing never changes; bounded only so
-# a long-lived worker can't grow it without limit.
-_PRINTINGS: dict[str, Printing] = {}
-_PRINTINGS_LOCK = threading.Lock()
-_PRINTINGS_MAX = 50_000
+            price_jpy = float(price.group(1).replace(",", ""))
+            records.append({
+                "shop": SHOP_NAME,
+                "card": card,
+                "set": printing[0],
+                "number": printing[1],
+                # The listing names no treatment; enrichment settles it from
+                # the collector number.
+                "variant": None,
+                "price_jpy": price_jpy,
+                "price_usd": to_usd(price_jpy, fx),
+                "stock": int(stock.group(1)),
+                "condition": "NM",
+                "link": href if href.startswith("http") else f"{BASE_URL}{href}",
+            })
+    return records
 
 
 class AzumayaScrapper(HtmlSearchScrapper):
@@ -174,55 +136,9 @@ class AzumayaScrapper(HtmlSearchScrapper):
     MAX_CONCURRENT = 4
 
     def search_params(self, card_name: str) -> dict:
-        return {"name": card_name, "disp_number": 128}
+        # 120 a page: the site offers 12–240 and ignores anything else
+        # (the old 128 silently fell back to 24).
+        return {"name": card_name, "disp_number": 120}
 
     def parse_html(self, html: str | bytes, card_name: str) -> list[dict]:
-        listings = parse_search_html(html, card_name)
-        printings = self._printings({listing.product_id for listing in listings})
-        records = []
-        for listing in listings:
-            printing = printings[listing.product_id]
-            if not printing.set:
-                continue
-            records.append({
-                "shop": SHOP_NAME,
-                "card": listing.card,
-                "set": printing.set,
-                "number": printing.number,
-                # The page names no treatment; enrichment settles it from
-                # the collector number.
-                "variant": None,
-                "price_jpy": listing.price_jpy,
-                "price_usd": to_usd(listing.price_jpy, self.fx),
-                "stock": listing.stock,
-                "condition": "NM",
-                "link": listing.link,
-            })
-        return records
-
-    def _printings(self, product_ids: set[str]) -> dict[str, Printing]:
-        with _PRINTINGS_LOCK:
-            known = {pid: _PRINTINGS[pid] for pid in product_ids if pid in _PRINTINGS}
-        missing = sorted(product_ids - known.keys())
-        if missing:
-            with ThreadPoolExecutor(max_workers=min(_DETAIL_WORKERS, len(missing))) as ex:
-                fetched = dict(zip(missing, ex.map(self._fetch_printing, missing), strict=True))
-            with _PRINTINGS_LOCK:
-                if len(_PRINTINGS) + len(fetched) > _PRINTINGS_MAX:
-                    _PRINTINGS.clear()
-                _PRINTINGS.update(fetched)
-            known.update(fetched)
-        return known
-
-    def _fetch_printing(self, product_id: str) -> Printing:
-        with self._THROTTLE.slot():
-            try:
-                resp = self.session.get(
-                    DETAIL_URL.format(id=product_id), timeout=self.REQUEST_TIMEOUT_S,
-                )
-            except requests.RequestException as e:
-                raise ScraperFetchError(f"{SHOP_NAME} product page fetch failed: {e}") from e
-        if resp.status_code == 429:
-            self._THROTTLE.back_off(retry_after_s(resp))
-        raise_for_response(resp, SHOP_NAME)
-        return parse_detail_html(resp.content)
+        return parse_search_html(html, card_name, self.fx)

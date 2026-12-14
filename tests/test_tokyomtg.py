@@ -195,3 +195,25 @@ def test_regular_pane_is_read_even_when_another_tab_is_active():
 def test_pages_by_twenty_printing_offset():
     scraper = TokyoMtgScrapper(fx=150.0)
     assert [scraper.page_value(n) for n in (1, 2, 3)] == ["0", "20", "40"]
+
+
+def test_no_shop_offers_an_encoding_requests_cannot_decode():
+    # Offering "br" without the optional brotli package gets compressed bytes
+    # back that requests passes through undecoded; TokyoMTG did, and every
+    # search returned 0 rows.
+    import importlib.util
+
+    from mtgcompare.scrapers import registry  # noqa: F401  (imports every shop)
+    from mtgcompare.scrapers.html_base import HtmlSearchScrapper
+
+    if importlib.util.find_spec("brotli") or importlib.util.find_spec("brotlicffi"):
+        pytest.skip("brotli is installed")
+
+    def subclasses(cls):
+        for sub in cls.__subclasses__():
+            yield sub
+            yield from subclasses(sub)
+
+    for shop in subclasses(HtmlSearchScrapper):
+        offered = shop.SESSION_HEADERS.get("Accept-Encoding", "")
+        assert "br" not in [e.split(";")[0].strip() for e in offered.split(",")], shop.__name__

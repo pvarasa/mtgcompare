@@ -130,7 +130,10 @@ class TokyoMtgScrapper(HtmlSearchScrapper):
     SESSION_HEADERS = {
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate, br",
+        # No "br": the site answers in brotli when offered it, and without
+        # the optional brotli package requests hands the parser the raw
+        # compressed bytes — 0 rows on every search (found 2026-12-14).
+        "Accept-Encoding": "gzip, deflate",
     }
     PAGE_PARAM = "b"
     _PAGE_SIZE = 20

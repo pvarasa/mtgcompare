@@ -14,7 +14,7 @@ The candidate list comes from the shops that **Wisdom Guild's WONDER** price agg
 - MINT MALL (`mtgcompare/scrapers/mintmall.py`) — multi-tenant ec-cube marketplace (~90k indexed); per-spec stock + price come from a `specificationTreeSearchProductsTree` JS const, not the listing markup. **Paused** since 2026-10-22 (the site is down for a security review; see the registry).
 - BIGWEB (`mtgcompare/scrapers/bigweb.py`, v1.19.0) — BIG MAGIC's web shop. The storefront sits behind a Cloudflare JS challenge, but the plain JSON API its Angular app reads (`api.bigweb.co.jp/products`) has no gate, so no anti-bot client was needed
 - Nukenin — カードショップ抜忍 (`mtgcompare/scrapers/nukenin.py`, v1.20.0) — EC-CUBE 4; English names do find cards (the 2026-05 probe's 0 below was a selector miss). Single-card search only: too slow for decklists
-- Azumaya — カードショップあずまや (`mtgcompare/scrapers/azumaya.py`, v1.20.0) — EC-CUBE 3; the set code is only on the product page
+- Azumaya — カードショップあずまや (`mtgcompare/scrapers/azumaya.py`, v1.20.0; listing parser rewritten for the site redesign in v1.22.1) — EC-CUBE; the listing's product code gives set + number
 - TokyoMTG (`mtgcompare/scrapers/tokyomtg.py`) — *not on the WONDER list, separate integration*
 - The Mythic Store (`mtgcompare/scrapers/mythic.py`, v1.18.0) — *Canada, ships to Japan; not on the WONDER list.* Shopify Storefront GraphQL, priced in CAD
 - TCGPlayer → JP (`mtgcompare/scrapers/tcgplayer.py`) — *US, not on the WONDER list.* Finds the cheapest NM/LP offers that ship to Japan via the undocumented `mp-search-api` listings endpoint, carrying each offer's real shipping as `ship_jpy` (`marketplace=True` in the registry → excluded from decklist totals).
