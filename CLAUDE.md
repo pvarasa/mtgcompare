@@ -144,7 +144,7 @@ Repo-specific guidance for coding sessions.
 | `WORKOS_CLIENT_ID` | _(absent)_ | WorkOS workspace client ID; required alongside `WORKOS_API_KEY` |
 | `WORKOS_REDIRECT_URI` | _(absent)_ | OAuth callback URL registered in the WorkOS dashboard, e.g. `https://mtg.vpablo.dev/auth/callback` |
 | `WORKOS_WEBHOOK_SECRET` | _(absent)_ | Signing secret for `/webhooks/workos` HMAC verification |
-| `USER_ID_HEADER` | `X-User-ID` | Legacy/docker-compose fallback: HTTP header carrying user UID when WorkOS is disabled but Postgres is enabled |
+| `USER_ID_HEADER` | `X-User-ID` | Header-trust fallback (needs `TRUST_USER_HEADER=1`): HTTP header carrying user UID when WorkOS is disabled but Postgres is enabled; a request without it gets 403 |
 | `USER_DISPLAY_HEADER` | _(empty)_ | Same fallback path: header for display name; falls back to `USER_ID_HEADER` value if unset |
 | `CRON_SECRET` | _(empty)_ | Bearer token protecting `/internal/cron/update-prices`; if empty, no auth check |
 | `MTGJSON_CACHE_DIR` | `/tmp/mtgjson` | Scratch directory for price import temp files (PostgreSQL mode only) |
@@ -185,7 +185,7 @@ When adding inventory fields, update `mtgcompare/db.py` (Table definition + `_mi
 Three modes, in priority order, all funnelled through `web._get_user_id()`:
 
 1. **WorkOS active** (production). The `WORKOS_API_KEY` / `WORKOS_CLIENT_ID` / `WORKOS_REDIRECT_URI` env vars are all set. The `auth.bp` Blueprint registers a `before_app_request` gate that validates the access-token JWT cookie against WorkOS's JWKS, transparently refreshes it via the refresh-token cookie when expired, and populates `g.user_id` (= JWT `sub`) plus `g.user` (email + names sourced from the local `users` table — access-token JWTs only carry `sub`/`sid`). The `users` table is upserted on login and via `/webhooks/workos` (`user.created` / `user.updated` / `user.deleted`).
-2. **PostgreSQL without WorkOS** (docker-compose dev / legacy). Falls back to trusting `USER_ID_HEADER`. The `users` table exists but is unused on this path.
+2. **PostgreSQL without WorkOS** (docker-compose dev, loadtest). Trusts `USER_ID_HEADER`, only with `TRUST_USER_HEADER=1` (boot fails otherwise); a request without the header gets 403. The `users` table exists but is unused on this path.
 3. **SQLite** (desktop / local dev). Always `"local"`. No middleware, no users table use.
 
 The `users` table is keyed on `workos_user_id`; inventory rows continue to key on the same TEXT `user_id` column they always have, so the same SQLAlchemy code works across all three modes.
@@ -416,7 +416,7 @@ The `users` table is keyed on `workos_user_id`; inventory rows continue to key o
 ## Docker
 
 - `Dockerfile`: multi-stage build — `uv` installs deps in a builder stage, `python:3.14-slim` is the runtime.
-- `docker-compose.yml`: local dev stack with app + `postgres:16-alpine`. Start with `docker compose up`.
+- `docker-compose.yml`: local dev stack with app + `postgres:18-alpine` + an nginx proxy that injects `X-User-ID: dev` (the app runs with `TRUST_USER_HEADER=1`). Start with `docker compose up`, open http://localhost:5000.
 - The app is stateless when `DATABASE_URL` is set; no volumes needed for the app container.
 
 ## Scripts

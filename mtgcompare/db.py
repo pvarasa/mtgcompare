@@ -400,5 +400,11 @@ def _migrate(conn) -> None:
 
 def init_schema() -> None:
     with engine.begin() as conn:
+        if IS_POSTGRES:
+            # Every gunicorn worker and pod runs this at boot. Unserialised,
+            # two of them racing on a fresh DB both pass checkfirst and one
+            # dies on a duplicate pg_type row (or a duplicate ALTER from
+            # _migrate during a rolling update). Held until commit.
+            conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('mtgcompare.init_schema'))"))
         metadata.create_all(conn, checkfirst=True)
         _migrate(conn)

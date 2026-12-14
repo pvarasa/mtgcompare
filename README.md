@@ -50,7 +50,7 @@ Your inventory is stored in `~/Library/Application Support/mtgcompare/inventory.
 - Add cards one at a time (Scryfall autocomplete for name and set), paste a decklist, open a Commander precon or Secret Lair (every card at its exact printing, priced at today's market price), or import a Deckbox/CardCastle CSV.
 - Filter by name (substring match), set, condition or purchase price; sort by any column header; paginated for fast loads on large collections.
 - Page-scoped selection for `Delete selected`, `Export decklist`, `Export CSV`; a "Select all NN matching" banner lets you bulk-delete every row matching the current filter across all pages.
-- In server mode, each user's inventory is isolated by the identity provided by your auth proxy.
+- In server mode, each signed-in user (WorkOS) has their own inventory.
 
 ### Market valuation
 - Click **Update prices** to download MTGJSON/TCGPlayer price history for your whole collection in one go.
@@ -82,7 +82,7 @@ Your inventory is stored in `~/Library/Application Support/mtgcompare/inventory.
 | The Mythic Store | 🇨🇦 CA | Price (in stock / sold out, no count). Ships to Japan |
 | TCGPlayer → JP | 🇺🇸 US | Cheapest NM/LP offers that ship to Japan, with the seller's name and their shipping shown on the row; that shipping is added to the sort when *Include shipping* is on (single-card search only) |
 
-Prices are shown in both ¥ and $ using a live FX rate fetched at startup. Results are scoped to English printings.
+Prices are shown in both ¥ and $ using a live FX rate (refreshed every 6 hours). Results are scoped to English printings.
 
 ---
 
@@ -113,7 +113,7 @@ Or use the start/stop helpers:
 docker compose up
 ```
 
-Starts the app at `http://localhost:5000` backed by a local PostgreSQL instance. Data is persisted in the `pgdata` Docker volume.
+Starts the app at `http://localhost:5000` backed by a local PostgreSQL instance. Data is persisted in the `pgdata` Docker volume. There's no WorkOS in this stack: a small nginx proxy in front of the app injects a fixed `X-User-ID: dev` header, standing in for an auth proxy (`TRUST_USER_HEADER=1`).
 
 ### Deploy to Kubernetes
 
@@ -127,11 +127,12 @@ The app is a stateless container when `DATABASE_URL` is set. Point it at your Po
 | `WORKOS_CLIENT_ID` | WorkOS workspace client ID |
 | `WORKOS_REDIRECT_URI` | OAuth callback URL registered in the WorkOS dashboard |
 | `WORKOS_WEBHOOK_SECRET` | Signing secret for HMAC verification on `/webhooks/workos` |
-| `USER_ID_HEADER` | Legacy fallback used only when WorkOS env vars are unset: HTTP header carrying the user identity from an upstream auth proxy (default: `X-User-ID`) |
+| `TRUST_USER_HEADER` | Set to `1` to trust `USER_ID_HEADER` when the WorkOS env vars are unset. Without WorkOS or this opt-in, PostgreSQL mode refuses to boot |
+| `USER_ID_HEADER` | With `TRUST_USER_HEADER=1`: HTTP header carrying the user identity from an upstream auth proxy (default: `X-User-ID`). Requests without it get a 403 |
 | `CRON_SECRET` | Bearer token protecting the daily price-refresh endpoint |
 | `MTGJSON_CACHE_DIR` | Scratch directory for price import temp files (default: `/tmp/mtgjson`) |
 
-When the WorkOS env vars are set, the app validates a session cookie issued by AuthKit on every non-public request; `/auth/login` redirects to AuthKit, `/auth/callback` exchanges the OAuth code, and `/webhooks/workos` syncs user CRUD events. When they are unset, the app falls back to trusting `USER_ID_HEADER` (PostgreSQL mode) or treating the user as `"local"` (SQLite / desktop mode), so local development and the packaged Windows/macOS apps continue to work without any auth configuration.
+When the WorkOS env vars are set, the app validates a session cookie issued by AuthKit on every non-public request; `/auth/login` redirects to AuthKit, `/auth/callback` exchanges the OAuth code, and `/webhooks/workos` syncs user CRUD events. When they are unset, PostgreSQL mode trusts `USER_ID_HEADER` only with the explicit `TRUST_USER_HEADER=1` opt-in, and SQLite / desktop mode treats the user as `"local"`, so local development and the packaged Windows/macOS apps work without any auth configuration.
 
 **Daily price refresh** is triggered by a `POST /internal/cron/update-prices` request with an `Authorization: Bearer <CRON_SECRET>` header. Wire this up as a K8s CronJob hitting the cluster-internal service URL so it is never exposed externally.
 
@@ -205,6 +206,9 @@ mtgcompare/
   search.py       Single-card result post-processing (marketplace collapse, shipping sort)
   jobs.py         In-memory background-job registry
   meta.py         Data access for the app_meta key/value table
+  jsonutil.py     JSON encode/decode (stdlib, orjson-compatible wire format)
+  log_context.py  Per-request log fields (request id, user id)
+  utils.py        FX rate lookup + small form-parsing helpers
   pricing/        Market + MTGJSON price-history package
     common.py         shared card-identity helpers, price-store factory, MTGJSON fetch
     import_service.py MTGJSON download, card→UUID mapping, import + daily cron update
@@ -232,10 +236,11 @@ mtgcompare/
   launcher.py     Packaged-app entry point (tray icon + browser open)
   templates/      Jinja2 HTML templates
   static/         CSS, JS, images
-scripts/          start/stop helpers + build.ps1
+scripts/          start/stop helpers, desktop builds (build.ps1 / build.sh),
+                  dev-push.sh (stg image), probe_shop_volume.py (shop survey)
 tests/            Pytest suite
 Dockerfile        Multi-stage container build
-docker-compose.yml  Local dev stack (app + postgres)
+docker-compose.yml  Local dev stack (app + postgres + header-injecting proxy)
 ```
 
 ### Limitations

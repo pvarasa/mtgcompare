@@ -222,8 +222,9 @@ def _get_user_id() -> str:
     Three modes, in priority order:
     - WorkOS active: the verified JWT subject (set on `g.user_id` by the
       auth middleware).
-    - Postgres without WorkOS: legacy header-trust path so docker-compose
-      dev stacks keep working without WorkOS env vars. The header is
+    - Postgres without WorkOS: header-trust path (only with
+      TRUST_USER_HEADER=1, enforced at boot) for the docker-compose dev
+      stack, whose proxy injects the header, and the loadtest. The header is
       required: a missing or empty value aborts the request rather than
       falling back to a shared bucket, so a misconfigured proxy can't
       cross-contaminate inventories.
