@@ -42,9 +42,9 @@ per-shop timeout still land in the cache for the next search.
 """
 import re
 
-import orjson
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
+from .. import jsonutil
 from .html_base import HtmlSearchScrapper, node_text_ws, to_usd
 from .names import matched_name
 from .variants import encode, normalize_number, tags_from_markers
@@ -73,8 +73,8 @@ def _class_data(html: bytes) -> dict:
     if m is None:
         return {}
     try:
-        return orjson.loads(m.group(1))
-    except orjson.JSONDecodeError:
+        return jsonutil.loads(m.group(1))
+    except jsonutil.JSONDecodeError:
         return {}
 
 

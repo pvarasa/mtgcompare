@@ -6,8 +6,9 @@ light — this used to import yfinance, which cost ~4.5 s of import time and
 ~164 MB of wheels (pandas, numpy, curl_cffi, lxml, protobuf, …) to fetch
 one number.
 """
-import orjson
 import requests
+
+from . import jsonutil
 
 # Frankfurter serves the ECB reference rates, keyless. `api.frankfurter.app`
 # 301-redirects here, so the .dev host is pinned directly. open.er-api.com is
@@ -40,13 +41,13 @@ class FxError(Exception):
 def _from_frankfurter(code: str) -> float:
     resp = requests.get(_FRANKFURTER_URL, params={"base": "USD", "symbols": code}, timeout=_TIMEOUT_S)
     resp.raise_for_status()
-    return float(orjson.loads(resp.content)["rates"][code])
+    return float(jsonutil.loads(resp.content)["rates"][code])
 
 
 def _from_er_api(code: str) -> float:
     resp = requests.get(_ER_API_URL, timeout=_TIMEOUT_S)
     resp.raise_for_status()
-    return float(orjson.loads(resp.content)["rates"][code])
+    return float(jsonutil.loads(resp.content)["rates"][code])
 
 
 def get_fx(ccy: str) -> float:

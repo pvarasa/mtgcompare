@@ -14,10 +14,10 @@ Scryfall (JSON, pagination) have their own custom functions.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
-import orjson
 import requests
 
 from mtgcompare.scrapers.azumaya import DETAIL_URL as AZUMAYA_DETAIL_URL
@@ -110,7 +110,7 @@ def capture_mythic() -> None:
     query = mythic_search_query(CARD)
     connection = mythic_search_many([query])[query]
     path = FIXTURES / "mythic_force_of_will.json"
-    path.write_bytes(orjson.dumps(connection, option=orjson.OPT_INDENT_2))
+    path.write_text(json.dumps(connection, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"  The Mythic Store GraphQL: {len(connection.get('edges') or [])} products")
 
 

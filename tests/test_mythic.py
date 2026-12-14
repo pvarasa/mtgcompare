@@ -3,9 +3,9 @@ import threading
 import time
 from pathlib import Path
 
-import orjson
 import pytest
 
+from mtgcompare import jsonutil
 from mtgcompare.scrapers import mythic
 from mtgcompare.scrapers.html_base import RateLimitedError, ScraperFetchError
 from mtgcompare.scrapers.mythic import (
@@ -237,7 +237,7 @@ class _Resp:
         self.status_code = status
         self.ok = status < 400
         self.headers = headers or {}
-        self.content = content if content is not None else orjson.dumps(body)
+        self.content = content if content is not None else jsonutil.dumps(body).encode()
 
 
 class _Session:
@@ -252,7 +252,7 @@ class _Session:
         return self.homepage
 
     def post(self, url, data=None, headers=None, timeout=None):
-        self.sent.append({"url": url, "query": orjson.loads(data)["query"], "headers": headers})
+        self.sent.append({"url": url, "query": jsonutil.loads(data)["query"], "headers": headers})
         return self.posts.pop(0)
 
 

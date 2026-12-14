@@ -18,7 +18,6 @@ from threading import Event, Lock, Thread
 from time import monotonic
 from uuid import uuid4
 
-import orjson
 import requests
 from flask import (
     Flask,
@@ -35,7 +34,7 @@ from flask import (
 )
 from flask.json.provider import JSONProvider
 
-from . import auth, db, decklist, jobs, pricing, search
+from . import auth, db, decklist, jobs, jsonutil, pricing, search
 from . import inventory as inv
 from .log_context import (
     REQUEST_ID_HEADER,
@@ -79,15 +78,14 @@ install_healthz_access_filter()
 
 app = Flask(__name__)
 
-# Swap Flask's stdlib JSON for orjson — faster, ~half the memory.
-class _OrjsonProvider(JSONProvider):
+# Flask's JSON goes through jsonutil: compact UTF-8, ISO dates, NaN -> null,
+# the output the frontend has always seen (it used to be orjson).
+class _JsonProvider(JSONProvider):
     def dumps(self, obj, **_):
-        return orjson.dumps(obj).decode()
+        return jsonutil.dumps(obj)
     def loads(self, s, **_):
-        if isinstance(s, str):
-            s = s.encode()
-        return orjson.loads(s)
-app.json = _OrjsonProvider(app)
+        return jsonutil.loads(s)
+app.json = _JsonProvider(app)
 
 # Production refuses to boot with the dev fallback secret key — it signs
 # CSRF tokens and flask sessions, and the fallback is in the public repo.
@@ -767,7 +765,7 @@ def _too_many_searches_msg(active: int) -> str:
 
 
 def _format_sse(event_type: str, payload: dict) -> str:
-    return f"event: {event_type}\ndata: {orjson.dumps(payload).decode()}\n\n"
+    return f"event: {event_type}\ndata: {jsonutil.dumps(payload)}\n\n"
 
 
 @app.route("/decklist/stream", methods=["POST"])

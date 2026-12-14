@@ -58,10 +58,10 @@ from contextlib import contextmanager
 from time import monotonic, sleep
 from typing import ClassVar
 
-import orjson
 import requests
 from requests.adapters import HTTPAdapter
 
+from .. import jsonutil
 from ..utils import get_fx
 from .base import MtgScrapper
 from .names import query_variants
@@ -184,10 +184,8 @@ def raise_for_response(resp: requests.Response, shop: str) -> None:
 def decode_json_response(resp: requests.Response, shop: str) -> dict:
     """Decode a JSON response body or raise ScraperFetchError."""
     try:
-        # orjson is ~2-3× faster than stdlib json and feeds bytes
-        # directly (no Python str copy of the body).
-        return orjson.loads(resp.content)
-    except orjson.JSONDecodeError as e:
+        return jsonutil.loads(resp.content)
+    except jsonutil.JSONDecodeError as e:
         raise ScraperFetchError(f"{shop} JSON decode failed: {e}") from e
 
 

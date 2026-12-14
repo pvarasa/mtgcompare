@@ -59,9 +59,9 @@ import unicodedata
 from concurrent.futures import Future
 from time import monotonic
 
-import orjson
 import requests
 
+from .. import jsonutil
 from ..utils import get_fx
 from .base import MtgScrapper
 from .html_base import (
@@ -173,8 +173,8 @@ def extract_access_token(html: bytes) -> str | None:
     if not m:
         return None
     try:
-        token = orjson.loads(m.group("json")).get("accessToken")
-    except (orjson.JSONDecodeError, AttributeError):
+        token = jsonutil.loads(m.group("json")).get("accessToken")
+    except (jsonutil.JSONDecodeError, AttributeError):
         return None
     return token if isinstance(token, str) and token else None
 
@@ -384,7 +384,7 @@ def _post_graphql(document: str, session: requests.Session) -> dict:
         try:
             resp = session.post(
                 GRAPHQL_URL,
-                data=orjson.dumps({"query": document}),
+                data=jsonutil.dumps({"query": document}).encode(),
                 headers={"X-Shopify-Storefront-Access-Token": token},
                 timeout=REQUEST_TIMEOUT_S,
             )

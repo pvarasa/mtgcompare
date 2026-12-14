@@ -57,8 +57,7 @@ The ``parse_search_json`` function is pure and is what the tests exercise.
 """
 import re
 
-import orjson
-
+from .. import jsonutil
 from .html_base import HtmlSearchScrapper, ScraperFetchError, to_usd
 from .names import matched_name
 from .variants import OTHER, encode, normalize_number, tags_from_markers
@@ -134,8 +133,8 @@ def parse_search_json(body: bytes | dict, card_name: str, fx_jpy_per_usd: float)
     ``/products`` response (raw bytes or the decoded dict)."""
     if isinstance(body, (bytes, bytearray)):
         try:
-            data = orjson.loads(body)
-        except orjson.JSONDecodeError as e:
+            data = jsonutil.loads(body)
+        except jsonutil.JSONDecodeError as e:
             raise ScraperFetchError(f"{SHOP_NAME} JSON decode failed: {e}") from e
     else:
         data = body
