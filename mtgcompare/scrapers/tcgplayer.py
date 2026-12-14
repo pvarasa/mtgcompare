@@ -1,10 +1,12 @@
 """TCGPlayer ships-to-Japan scraper.
 
 Answers "what would this card actually cost me, landed in Japan, from
-TCGPlayer?" — a different number from the TCGPlayer *market price* the
-Scryfall scraper reports. Market price is a US-centric sales aggregate;
+TCGPlayer?" — a different number from the TCGPlayer *market price*
+(Scryfall's ``prices.usd``). Market price is a US-centric sales aggregate;
 only a small subset of sellers ship internationally, so the cheapest
-JP-shippable offer routinely sits several dollars above it.
+JP-shippable offer routinely sits several dollars above it. (The app
+showed the market price as a labelled reference row until v1.22; it
+was removed as confusing next to real offers.)
 
 There is no documented source for this number. TCGPlayer closed its
 official API to new developers after the eBay acquisition, and every
@@ -21,10 +23,9 @@ wrapped in CachedScrapper, failing loudly via ScraperFetchError.
 
 Flow per card:
 
-  1. Resolve printings → TCGPlayer product ids via the same memoized
-     Scryfall lookup the market scraper uses
-     (``scryfall.fetch_card_summaries`` — one pagination per search,
-     shared between the two shops).
+  1. Resolve printings → TCGPlayer product ids via the memoized
+     Scryfall lookup the variant enrichment also uses
+     (``scryfall.fetch_card_summaries`` — one pagination per search).
   2. Cap to the cheapest few printings by market price.
   3. POST the listings endpoint per product, in parallel:
      shippingCountry=JP, Normal finish, English, NM/LP — matching the

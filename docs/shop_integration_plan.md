@@ -13,10 +13,11 @@ The candidate list comes from the shops that **Wisdom Guild's WONDER** price agg
 - BLACK FROG (`mtgcompare/scrapers/blackfrog.py`) — first ColorMe-platform shop (~119k indexed); legacy `/shop/shopbrand.html?search=…` URL, EUC-JP encoded
 - MINT MALL (`mtgcompare/scrapers/mintmall.py`) — multi-tenant ec-cube marketplace (~90k indexed); per-spec stock + price come from a `specificationTreeSearchProductsTree` JS const, not the listing markup. **Paused** since 2026-10-22 (the site is down for a security review; see the registry).
 - TokyoMTG (`mtgcompare/scrapers/tokyomtg.py`) — *not on the WONDER list, separate integration*
-- TCGPlayer market (`mtgcompare/scrapers/scryfall.py`) + TCGPlayer → JP (`mtgcompare/scrapers/tcgplayer.py`) — *US, not on the WONDER list, separate integrations.* The first reports Scryfall's TCGPlayer market price (reference only); the second finds the cheapest NM/LP offers that ship to Japan via the undocumented `mp-search-api` listings endpoint, carrying each offer's real shipping as `ship_jpy` (`marketplace=True` in the registry → excluded from decklist totals).
+- TCGPlayer → JP (`mtgcompare/scrapers/tcgplayer.py`) — *US, not on the WONDER list.* Finds the cheapest NM/LP offers that ship to Japan via the undocumented `mp-search-api` listings endpoint, carrying each offer's real shipping as `ship_jpy` (`marketplace=True` in the registry → excluded from decklist totals).
 
 **Removed:**
 
+- **TCGPlayer market** (Scryfall's `prices.usd`, the average of recent US sales). Shown as a labelled reference row until v1.22, then removed: it isn't a price anyone sells at to Japan and read as confusing next to real offers. Scryfall stays as the printing lookup (`scrapers/scryfall.py`).
 - **ENNDAL GAMES** (~493k indexed). Its DNS (Route 53 geolocation) answers only Japanese resolvers, so the prod server in Germany can't reach it (verified 2026-10-05); it needs a Japanese egress. The scraper was disabled, then removed in v1.15.2; it's in git history (`mtgcompare/scrapers/enndalgames.py`) if that changes.
 
 **Skipped (data quality):**

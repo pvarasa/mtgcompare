@@ -5,7 +5,7 @@ distinguish "shop has no listings" from "we couldn't reach the shop".
 This file covers all three fetch paths:
 - HtmlSearchScrapper (the base class shared by 7 shops)
 - HareruyaScrapper (custom 2-step API)
-- ScryfallScrapper (custom JSON API with 404=legit-empty)
+- Scryfall printing lookup (custom JSON API with 404=legit-empty)
 """
 import threading
 import time
@@ -20,7 +20,7 @@ from mtgcompare.scrapers.html_base import (
     ScraperFetchError,
     retry_after_s,
 )
-from mtgcompare.scrapers.scryfall import ScryfallScrapper
+from mtgcompare.scrapers.scryfall import fetch_card_summaries
 from mtgcompare.scrapers.serra import CardshopSerraScrapper
 
 # ---------------------------------------------------------------------------
@@ -248,28 +248,24 @@ class TestHareruya:
 
 
 # ---------------------------------------------------------------------------
-# ScryfallScrapper (404 = legit empty, other errors raise)
+# Scryfall printing lookup (404 = legit empty, other errors raise)
 # ---------------------------------------------------------------------------
 
 class TestScryfall:
     def test_404_returns_empty_does_not_raise(self):
         """Scryfall's 404 means "no card by that name" — not a fetch error."""
-        s = ScryfallScrapper(fx=150.0, session=_FakeSession(_FakeResponse(404, "")))
-        assert s.get_prices("Nonexistent Card") == []
+        session = _FakeSession(_FakeResponse(404, ""))
+        assert fetch_card_summaries("Nonexistent Card", session) == []
 
     def test_429_raises_rate_limited(self):
-        s = ScryfallScrapper(fx=150.0, session=_FakeSession(_FakeResponse(429, "")))
         with pytest.raises(RateLimitedError):
-            s.get_prices("Mountain")
+            fetch_card_summaries("Mountain", _FakeSession(_FakeResponse(429, "")))
 
     def test_500_raises_fetch_error(self):
-        s = ScryfallScrapper(fx=150.0, session=_FakeSession(_FakeResponse(500, "")))
         with pytest.raises(ScraperFetchError):
-            s.get_prices("Mountain")
+            fetch_card_summaries("Mountain", _FakeSession(_FakeResponse(500, "")))
 
     def test_connection_error_raises_fetch_error(self):
-        s = ScryfallScrapper(fx=150.0, session=_FakeSession(
-            exception=requests.ConnectionError("DNS failed")
-        ))
+        session = _FakeSession(exception=requests.ConnectionError("DNS failed"))
         with pytest.raises(ScraperFetchError):
-            s.get_prices("Mountain")
+            fetch_card_summaries("Mountain", session)

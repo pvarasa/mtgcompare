@@ -16,7 +16,7 @@ from mtgcompare.scrapers.hareruya import HareruyaScrapper
 from mtgcompare.scrapers.mintmall import MintMallScrapper
 from mtgcompare.scrapers.mythic import MythicStoreScrapper
 from mtgcompare.scrapers.nukenin import NukeninScrapper
-from mtgcompare.scrapers.scryfall import ScryfallScrapper
+from mtgcompare.scrapers.scryfall import fetch_card_summaries
 from mtgcompare.scrapers.serra import CardshopSerraScrapper
 from mtgcompare.scrapers.singlestar import SingleStarScrapper
 from mtgcompare.scrapers.tcgplayer import TcgPlayerJpScrapper
@@ -59,7 +59,6 @@ _SHOPS = [
     pytest.param(AzumayaScrapper,         "Azumaya",             "https://azumayamtg.com/products/detail/", id="azumaya"),
     pytest.param(MintMallScrapper,        "MINT MALL",           "https://www.mint-mall.net/",   id="mintmall"),
     pytest.param(MythicStoreScrapper,     "The Mythic Store",    "https://themythicstore.com/products/", id="mythic"),
-    pytest.param(ScryfallScrapper,        "TCGPlayer market",    "http",                         id="scryfall"),
     pytest.param(TcgPlayerJpScrapper,     "TCGPlayer → JP",      "https://www.tcgplayer.com/product/", id="tcgplayer_jp"),
 ]
 
@@ -97,6 +96,20 @@ def test_shop_canary(scraper_cls, expected_shop, link_prefix):
         link = r.get("link", "")
         assert link.startswith(link_prefix), \
             f"[{expected_shop}] unexpected link domain: {link!r} (expected prefix: {link_prefix!r})"
+
+
+@pytest.mark.canary
+def test_scryfall_printing_lookup():
+    """Not a shop, but the variant enrichment and TCGPlayer → JP both
+    resolve printings through it: drift here degrades every shop's rows."""
+    try:
+        summaries = fetch_card_summaries(_DEFAULT_PROBE_CARD)
+    except Exception as exc:
+        pytest.fail(f"[Scryfall] network/HTTP error: {exc}")
+    assert summaries, f"[Scryfall] no printings for {_DEFAULT_PROBE_CARD!r}"
+    assert all(s["name"].lower() == _DEFAULT_PROBE_CARD.lower() and s["set"] for s in summaries)
+    assert any(s["tcgplayer_id"] for s in summaries), "[Scryfall] no tcgplayer_id on any printing"
+    assert any(s["usd"] for s in summaries), "[Scryfall] no prices.usd on any printing"
 
 
 @pytest.mark.canary

@@ -17,7 +17,6 @@ from .hareruya import HareruyaScrapper
 from .mintmall import MintMallScrapper
 from .mythic import MythicStoreScrapper
 from .nukenin import NukeninScrapper
-from .scryfall import ScryfallScrapper
 from .serra import CardshopSerraScrapper
 from .singlestar import SingleStarScrapper
 from .tcgplayer import TcgPlayerJpScrapper
@@ -28,12 +27,8 @@ _US_FLAG = "\U0001F1FA\U0001F1F8"
 _CA_FLAG = "\U0001F1E8\U0001F1E6"
 
 # JP shops: domestic tracked rates (ネコポス / クリックポスト equivalent, ~¥385).
-# TCGPlayer: international from US to JP. Realistic landed cost via the
-# typical TCG Direct multi-seller bundle + USPS First-Class Intl is now
-# closer to ~¥2,000 (carrier fuel surcharges + handling). ¥1,200 was
-# the 2024 estimate and was understating the shipping line item.
+# TCGPlayer → JP carries each offer's own shipping, so it has no flat rate.
 _DEFAULT_JP_SHIPPING = 385
-_DEFAULT_INTL_SHIPPING = 2000
 # The Mythic Store (Quebec) → Japan: ChitChats Select, CA$8.95 for one card
 # in a cart quote on 2026-11-10 (≈¥1,000 at the day's rate).
 _MYTHIC_SHIPPING = 1000
@@ -47,9 +42,6 @@ class Shop(NamedTuple):
     enabled: bool      # False = known but not scraped; kept so cached rows still render
     marketplace: bool  # records carry the offer's own ship_jpy; skipped by decklist pricing
     factory: Callable[[float], MtgScrapper]
-    # The price is a reference, not an offer anyone can buy at: shown
-    # labelled as such, never badged "cheapest", kept out of decklist totals.
-    reference: bool = False
     # False keeps a shop out of decklist pricing: too slow to answer a
     # whole deck's cards inside SHOP_QUERY_TIMEOUT_S without piling
     # requests onto a small shop. Single-card search still queries it.
@@ -66,14 +58,11 @@ class Shop(NamedTuple):
 # (so decklist pricing skips them).
 _SHOPS: list[Shop] = [
     Shop("Hareruya",         _JP_FLAG, _DEFAULT_JP_SHIPPING,   True,  False, lambda fx: HareruyaScrapper(fx=fx)),
-    # Renamed from "TCGPlayer (Scryfall)" in v1.9 — shop_listings /
-    # shop_query_log rows under the old name are inert and can be purged.
-    # Scryfall's prices.usd: TCGPlayer's average of recent US sales. From
-    # Japan the offers that ship cost more, plus $12-20 shipping (Mistrise
-    # Village 2026-11: market $6.34, cheapest NM shipping to JP $6.77 +
-    # $19.99), so it is a reference line, not a shop.
-    Shop("TCGPlayer market", _US_FLAG, _DEFAULT_INTL_SHIPPING, True,  False, lambda fx: ScryfallScrapper(fx=fx),
-         reference=True),
+    # "TCGPlayer market" (Scryfall's prices.usd, the average of recent US
+    # sales) was listed here as a labelled reference price until v1.22. It
+    # wasn't an offer anyone could buy at and read as confusing next to
+    # real offers, so it was removed; its shop_listings / shop_query_log
+    # rows (and the older "TCGPlayer (Scryfall)" ones) are inert.
     # Cheapest listing that actually ships to Japan.
     Shop("TCGPlayer → JP",   _US_FLAG, 0,                      True,  True,  lambda fx: TcgPlayerJpScrapper(fx=fx)),
     Shop("SingleStar",       _JP_FLAG, _DEFAULT_JP_SHIPPING,   True,  False, lambda fx: SingleStarScrapper(fx=fx)),
@@ -111,13 +100,9 @@ ACTIVE_SHOPS: list[str] = [s.name for s in _SHOPS if s.enabled]
 # price) + excluded from decklist pricing.
 MARKETPLACE_SHOPS: frozenset[str] = frozenset(s.name for s in _SHOPS if s.marketplace)
 
-# See the reference column above.
-REFERENCE_SHOPS: frozenset[str] = frozenset(s.name for s in _SHOPS if s.reference)
-
 # Shops decklist pricing never queries, for any of the reasons above.
 DECKLIST_SKIPPED_SHOPS: frozenset[str] = (
-    MARKETPLACE_SHOPS | REFERENCE_SHOPS
-    | frozenset(s.name for s in _SHOPS if not s.decklists)
+    MARKETPLACE_SHOPS | frozenset(s.name for s in _SHOPS if not s.decklists)
 )
 
 

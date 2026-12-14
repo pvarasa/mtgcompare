@@ -69,9 +69,7 @@
       tr.hidden = !ok;
       if (ok) {
         shown += 1;
-        // A reference price (an average of sales) can't be bought, so it
-        // never gets the "cheapest" badge — same rule as index.html.
-        if (!first && !tr.dataset.reference) first = tr;
+        if (!first) first = tr;
       }
     });
     moveCheapestBadge(first);

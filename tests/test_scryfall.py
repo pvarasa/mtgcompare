@@ -4,23 +4,9 @@ from pathlib import Path
 import pytest
 
 from mtgcompare.scrapers import scryfall
-from mtgcompare.scrapers.scryfall import record_from_summary, summarize_page
+from mtgcompare.scrapers.scryfall import summarize_page
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-
-
-def records_from_pages(pages, card_name, fx_jpy_per_usd):
-    """Mirror what `ScryfallScrapper.get_prices` does end-to-end: summarize
-    each page, project priced summaries into records. Lives here in tests
-    because production streams page-by-page inside fetch_card_summaries."""
-    target = card_name.strip().lower()
-    out = []
-    for page in pages:
-        for summary in summarize_page(page, target):
-            record = record_from_summary(summary, fx_jpy_per_usd)
-            if record is not None:
-                out.append(record)
-    return out
 
 
 @pytest.fixture
@@ -28,30 +14,6 @@ def fow_page() -> dict:
     return json.loads(
         (FIXTURES / "scryfall_force_of_will.json").read_text(encoding="utf-8")
     )
-
-
-def test_parse_returns_records_for_matching_card(fow_page):
-    records = records_from_pages([fow_page], "Force of Will", fx_jpy_per_usd=150.0)
-    assert records, "expected at least one Force of Will record in the fixture"
-    for r in records:
-        assert r["shop"] == "TCGPlayer market"
-        assert r["card"] == "Force of Will"
-        assert isinstance(r["set"], str) and r["set"]
-        assert isinstance(r["price_usd"], float) and r["price_usd"] > 0
-        assert isinstance(r["price_jpy"], float) and r["price_jpy"] > 0
-        assert r["stock"] is None
-        assert r["condition"] == "NM"
-        assert r["link"].startswith("http")
-
-
-def test_parse_skips_printings_without_usd_price(fow_page):
-    # The fixture includes digital-only printings (e.g. VMA) with no usd.
-    printings_with_usd = [
-        c for c in fow_page["data"]
-        if (c.get("prices") or {}).get("usd") and c["name"].lower() == "force of will"
-    ]
-    records = records_from_pages([fow_page], "Force of Will", fx_jpy_per_usd=150.0)
-    assert len(records) == len(printings_with_usd)
 
 
 def test_summaries_include_unpriced_printings_and_product_ids(fow_page):
@@ -64,82 +26,46 @@ def test_summaries_include_unpriced_printings_and_product_ids(fow_page):
         assert set(s) == {
             "name", "set", "set_name", "number", "variant", "usd", "tcgplayer_id", "link",
         }
+        assert s["name"] == "Force of Will" and s["set"] == s["set"].upper()
 
 
-def test_parse_case_insensitive_match(fow_page):
-    upper = records_from_pages([fow_page], "FORCE OF WILL", fx_jpy_per_usd=150.0)
-    mixed = records_from_pages([fow_page], "Force of Will", fx_jpy_per_usd=150.0)
-    assert len(upper) == len(mixed) > 0
+def test_summaries_match_case_insensitively(fow_page, monkeypatch):
+    monkeypatch.setattr(scryfall, "iter_search_pages", lambda name, session: iter([fow_page]))
+    upper = scryfall._walk_summaries("FORCE OF WILL", object())
+    assert upper and upper == scryfall._walk_summaries("Force of Will", object())
 
 
-def test_parse_ignores_non_matching_card(fow_page):
-    assert records_from_pages([fow_page], "Some Other Card", fx_jpy_per_usd=150.0) == []
+def test_summaries_ignore_non_matching_cards(fow_page):
+    assert summarize_page(fow_page, "some other card") == []
 
 
-def test_record_links_to_filtered_product_page_when_id_known():
-    """prices.usd is the non-foil market price — the link must open the
-    Normal-finish listing view, not the foil-mixed default page."""
-    page = {
-        "data": [{
-            "name": "Foo",
-            "set": "mh3",
-            "prices": {"usd": "2.92"},
-            "tcgplayer_id": 552336,
-            "purchase_uris": {"tcgplayer": "https://partner.tcgplayer.example/affiliate"},
-        }],
-        "has_more": False,
-    }
-    [r] = records_from_pages([page], "Foo", fx_jpy_per_usd=150.0)
-    assert r["link"] == (
-        "https://www.tcgplayer.com/product/552336?Language=English&Printing=Normal"
-    )
-
-
-def test_parse_handcrafted_fx_conversion():
-    page = {
-        "data": [
-            {
-                "name": "Foo",
-                "set": "bar",
-                "prices": {"usd": "50.00", "usd_foil": "100.00"},
-                "purchase_uris": {"tcgplayer": "https://tcgplayer.example/foo"},
-                "scryfall_uri": "https://scryfall.com/card/bar/1",
-            }
-        ],
-        "has_more": False,
-    }
-    records = records_from_pages([page], "Foo", fx_jpy_per_usd=150.0)
-    assert len(records) == 1
-    r = records[0]
-    assert r == {
-        "shop": "TCGPlayer market",
-        "card": "Foo",
-        "set": "BAR",
-        "number": None,
-        "variant": "",
-        "price_jpy": 7500.0,
-        "price_usd": 50.0,
-        "stock": None,
-        "condition": "NM",
+def test_summary_fields_from_a_handcrafted_card():
+    page = {"data": [{
+        "name": "Foo", "set": "bar", "set_name": "Bar Set", "collector_number": "12",
+        "prices": {"usd": "50.00", "usd_foil": "100.00"}, "tcgplayer_id": 552336,
+        "purchase_uris": {"tcgplayer": "https://tcgplayer.example/foo"},
+        "scryfall_uri": "https://scryfall.com/card/bar/12",
+    }, {
+        "name": "Foo", "set": "baz", "prices": {"usd": None},
+        "scryfall_uri": "https://scryfall.com/card/baz/1",
+    }]}
+    priced, unpriced = summarize_page(page, "foo")
+    assert priced == {
+        "name": "Foo", "set": "BAR", "set_name": "Bar Set", "number": "12",
+        "variant": "", "usd": 50.0, "tcgplayer_id": 552336,
         "link": "https://tcgplayer.example/foo",
     }
+    assert unpriced["usd"] is None and unpriced["tcgplayer_id"] is None
+    assert unpriced["link"] == "https://scryfall.com/card/baz/1"
 
 
-def test_parse_concatenates_multiple_pages():
-    page1 = {
-        "data": [
-            {"name": "Foo", "set": "a", "prices": {"usd": "1.00"}, "purchase_uris": {}}
-        ],
-        "has_more": True,
-    }
-    page2 = {
-        "data": [
-            {"name": "Foo", "set": "b", "prices": {"usd": "2.00"}, "purchase_uris": {}}
-        ],
-        "has_more": False,
-    }
-    records = records_from_pages([page1, page2], "Foo", fx_jpy_per_usd=100.0)
-    assert [r["set"] for r in records] == ["A", "B"]
+def test_walk_concatenates_multiple_pages(monkeypatch):
+    pages = [
+        {"data": [{"name": "Foo", "set": "a", "prices": {"usd": "1.00"}}], "has_more": True},
+        {"data": [{"name": "Foo", "set": "b", "prices": {"usd": "2.00"}}], "has_more": False},
+    ]
+    monkeypatch.setattr(scryfall, "iter_search_pages", lambda name, session: iter(pages))
+    assert [s["set"] for s in scryfall._walk_summaries("Foo", object())] == ["A", "B"]
 
 
 @pytest.fixture
@@ -152,8 +78,9 @@ def clean_memo():
 
 
 def test_fetch_card_summaries_memoizes_shared_session(monkeypatch, clean_memo):
-    """Both TCGPlayer shops resolve the same card per search; the memo must
-    collapse that into one Scryfall walk (keyed on the normalized name)."""
+    """Every shop's enrichment and TCGPlayer → JP resolve the same card per
+    search; the memo must collapse that into one Scryfall walk (keyed on
+    the normalized name)."""
     calls: list[str] = []
     monkeypatch.setattr(
         scryfall, "_walk_summaries",

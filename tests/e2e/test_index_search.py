@@ -201,49 +201,45 @@ def test_each_tab_shows_only_its_own_results(e2e_base_url, page, stub_search):
     assert dl_results.is_hidden()
 
 
-def test_the_cheapest_badge_skips_reference_prices_after_filtering(e2e_base_url, page, monkeypatch, fake_shops):
-    """resultfilters.js re-badges the first visible row; a reference price
-    (TCGPlayer market) sorting first must not get it, same as the server."""
+def test_the_cheapest_badge_follows_the_filters(e2e_base_url, page, monkeypatch, fake_shops):
+    """resultfilters.js re-badges the first visible row when a filter
+    hides the cheapest one."""
     from mtgcompare import web as web_module
     base = {"card": "Force of Will", "price_usd": 1.0, "stock": 1, "condition": "NM",
             "link": "https://example.test/", "number": None}
     rows = [
-        {**base, "shop": "TCGPlayer market", "set": "DMR", "variant": "", "price_jpy": 9000.0},
-        {**base, "shop": "Hareruya", "set": "DMR", "variant": "", "price_jpy": 14000.0},
-        {**base, "shop": "Card Rush", "set": "2XM", "variant": "", "price_jpy": 15000.0},
+        {**base, "shop": "Hareruya", "set": "2XM", "variant": "", "price_jpy": 14000.0},
+        {**base, "shop": "Card Rush", "set": "DMR", "variant": "", "price_jpy": 15000.0},
+        {**base, "shop": "TokyoMTG", "set": "DMR", "variant": "", "price_jpy": 16000.0},
     ]
     fake_shops(rows)
     monkeypatch.setattr(web_module, "_get_fx", lambda: 150.0)
 
     page.goto(f"{e2e_base_url}/?q=Force+of+Will")
     shops = _visible_shops(page)
-    assert "TCGPlayer market" in shops[0] and "cheapest" not in shops[0]
-    assert "cheapest" in shops[1]
+    assert "Hareruya" in shops[0] and "cheapest" in shops[0]
+    assert "cheapest" not in shops[1]
 
+    page.wait_for_function("window.mtgcompare && window.mtgcompare.resultFilters")
     page.locator("[data-filter-set]").select_option("DMR")
     shops = _visible_shops(page)
     assert len(shops) == 2
-    assert "cheapest" not in shops[0] and "cheapest" in shops[1]
+    assert "Card Rush" in shops[0] and "cheapest" in shops[0] and "cheapest" not in shops[1]
 
 
-def test_reference_and_unknown_markers_explain_themselves_on_click(e2e_base_url, page, monkeypatch, fake_shops):
-    """Both markers looked clickable but only had a hover title, which
-    never shows on touch screens. Clicking now reveals the explanation."""
+def test_the_unknown_version_marker_explains_itself_on_click(e2e_base_url, page, monkeypatch, fake_shops):
+    """The "?" marker looked clickable but only had a hover title, which
+    never shows on touch screens. Clicking reveals the explanation."""
     from mtgcompare import web as web_module
     base = {"card": "Force of Will", "price_usd": 1.0, "stock": 1, "condition": "NM",
             "link": "https://example.test/", "number": None}
     rows = [
-        {**base, "shop": "TCGPlayer market", "set": "DMR", "variant": "", "price_jpy": 9000.0},
+        {**base, "shop": "Hareruya", "set": "DMR", "variant": "", "price_jpy": 9000.0},
         {**base, "shop": "TokyoMTG", "set": "DMR", "variant": None, "price_jpy": 14000.0},
     ]
     fake_shops(rows)
     monkeypatch.setattr(web_module, "_get_fx", lambda: 150.0)
     page.goto(f"{e2e_base_url}/?q=Force+of+Will")
-
-    ref_text = page.locator(".ref-tag .explain-text")
-    assert not ref_text.is_visible()
-    page.locator(".ref-tag summary").click()
-    assert ref_text.is_visible() and "not an offer you can buy" in ref_text.inner_text()
 
     unknown_text = page.locator(".version-unknown .explain-text")
     assert not unknown_text.is_visible()

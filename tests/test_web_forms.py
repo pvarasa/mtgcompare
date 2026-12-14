@@ -51,7 +51,7 @@ def test_shipping_config_excludes_marketplace_shops():
     editable flat override for them would invite double counting."""
     shops = {c["shop"] for c in web._shipping_config()}
     assert "TCGPlayer → JP" not in shops
-    assert "TCGPlayer market" in shops
+    assert "Hareruya" in shops
 
 
 def test_shipping_config_excludes_disabled_shops():
@@ -152,16 +152,15 @@ def test_parse_shipping_overrides_clamps_and_falls_back_to_defaults():
     source = {
         "ship_hareruya": "500",
         "ship_singlestar": "-5",
-        "ship_tcgplayer_market": "oops",
+        "ship_tokyomtg": "oops",
     }
 
     overrides = web._parse_shipping_overrides(source)
 
     assert overrides["Hareruya"] == 500
     assert overrides["SingleStar"] == 0
-    assert overrides["TokyoMTG"] == web.SHIPPING_JPY["TokyoMTG"]
     # Non-numeric input falls back to the default, not a crash or 0.
-    assert overrides["TCGPlayer market"] == web.SHIPPING_JPY["TCGPlayer market"]
+    assert overrides["TokyoMTG"] == web.SHIPPING_JPY["TokyoMTG"]
 
 
 def test_parse_shipping_overrides_rejects_non_finite_numbers():
@@ -216,8 +215,6 @@ def _honesty_rows():
     base = {"card": "Mistrise Village", "set": "TDM", "number": "261", "variant": "",
             "condition": "NM", "link": "https://example.test/"}
     return [
-        {**base, "shop": "TCGPlayer market", "price_jpy": 1001.0, "price_usd": 6.34,
-         "stock": None},
         {**base, "shop": "TCGPlayer → JP", "price_jpy": 1069.0, "price_usd": 6.77,
          "ship_jpy": 3157.0, "seller": "CITY Cards N More", "stock": 1},
         {**base, "shop": "Hareruya", "price_jpy": 2000.0, "price_usd": 12.66, "stock": 3},
@@ -238,16 +235,14 @@ def _row(html: str, shop: str) -> str:
     return html[html.rfind("<tr", 0, start):html.index("</tr>", start)]
 
 
-def test_a_reference_price_is_labelled_and_never_badged_cheapest(monkeypatch, fake_shops):
-    """The market average sorts first but can't be bought: the badge goes
-    to the first real offer, and the row says what it is."""
+def test_the_cheapest_row_is_badged_and_no_reference_price_is_shown(monkeypatch, fake_shops):
+    """TCGPlayer market (an average of US sales, not an offer) used to be a
+    labelled reference row; it's gone, so every row is an offer and the
+    first one gets the badge."""
     html = _search_page(monkeypatch, fake_shops, "/?q=Mistrise+Village")
-    market = _row(html, "TCGPlayer market")
-    assert 'class="explain ref-tag"' in market and "cheapest" not in market
-    # The explanation is in the page, behind a tap — not a hover-only title.
-    assert "not an offer you can buy" in market
-    assert ">view</a>" in market and ">open</a>" not in market
     assert "cheapest" in _row(html, "TCGPlayer → JP")
+    assert "cheapest" not in _row(html, "Hareruya")
+    assert "TCGPlayer market" not in html and "ref-tag" not in html
 
 
 def test_a_marketplace_offer_shows_its_seller_and_shipping(monkeypatch, fake_shops):

@@ -59,12 +59,9 @@ the next 24 hours.
 
 <img src="images/manual/02-search-results.png" width="300" alt="Search results">
 
-Every row is one copy you can buy, except *TCGPlayer market*, which is marked
-**reference** (see *What's the difference between "TCGPlayer market" and
-"TCGPlayer → JP"?* in the FAQ).
-The list is sorted by price, cheapest first.
+Every row is one copy you can buy. The list is sorted by price, cheapest first.
 
-1. The first copy you can buy has the **cheapest** badge. That's the best price.
+1. The first row has the **cheapest** badge. That's the best price.
 2. **Version** tells you which printing it is: *Regular*, *Borderless*,
    *Old frame*, *Full art*… with the collector number underneath (`#418`).
 
@@ -359,13 +356,12 @@ Yes. Japanese shops' prices are for **English, near-mint, non-foil** copies.
 TCGPlayer → JP shows near-mint or lightly-played English copies that ship to
 Japan.
 
-**What's the difference between "TCGPlayer market" and "TCGPlayer → JP"?**
-*TCGPlayer market* is the average of recent sales in the US. It's marked
-**reference** and never gets the *cheapest* badge, because nobody sells at that
-price to Japan: sellers who ship here usually ask more, plus $12–20 shipping.
-Its link says **view**, and the page it opens won't show that price. It isn't
-counted in decklist totals either.
+**Why doesn't TCGPlayer's "market price" show up?**
+It's the average of recent sales in the US, not a price anyone sells at to
+Japan: sellers who ship here usually ask more, plus $12–20 shipping. So the
+search shows only real offers.
 
+**What does "TCGPlayer → JP" show?**
 *TCGPlayer → JP* is the cheapest real offer from a seller who ships to Japan.
 The row names the seller (*sold by …*) and shows their shipping under the
 price (*+ ¥3,157 ship*). TCGPlayer's page puts its own pick at the top (the

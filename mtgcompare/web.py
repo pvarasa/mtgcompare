@@ -48,7 +48,6 @@ from .scrapers.registry import (
     ACTIVE_SHOPS,
     DECKLIST_SKIPPED_SHOPS,
     MARKETPLACE_SHOPS,
-    REFERENCE_SHOPS,
     SHIPPING_JPY,
     SHOP_FLAGS,
     PriceFanout,
@@ -310,7 +309,6 @@ def _manual_price_update_refused():
 # (Marketplace shipping-override rows are already absent everywhere via
 # _shipping_config.)
 app.jinja_env.globals["marketplace_shops"] = MARKETPLACE_SHOPS
-app.jinja_env.globals["reference_shops"] = REFERENCE_SHOPS
 app.jinja_env.globals["decklist_skipped_shops"] = DECKLIST_SKIPPED_SHOPS
 app.jinja_env.filters["variant_label"] = variants.label
 

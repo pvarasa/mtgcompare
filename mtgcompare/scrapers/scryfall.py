@@ -1,8 +1,9 @@
-"""Scryfall scraper.
+"""Scryfall printing lookup.
 
-Uses Scryfall's public REST API (https://scryfall.com/docs/api) to look up
-per-printing USD prices. Scryfall's `prices.usd` reflects the TCGPlayer
-market price — the de-facto US "what does this card cost" reference.
+Uses Scryfall's public REST API (https://scryfall.com/docs/api) to list a
+card's printings: set, collector number, version tags, TCGPlayer product
+id. Not a shop of its own: the variant enrichment (``enrich.py``) and the
+TCGPlayer ships-to-JP scraper resolve printings through it.
 
 No auth. Respects Scryfall's rate-limit guidance (50-100 ms between calls).
 
@@ -11,13 +12,12 @@ summaries and dropped before the next fetch — popular cards with many
 printings produce multi-MB JSON bodies and were the largest single
 contributor to /decklist's peak RSS.
 
-Two shops resolve cards through this module — ``ScryfallScrapper``
-("TCGPlayer market") and the TCGPlayer ships-to-JP scraper — and the
-single-card fan-out runs them concurrently. ``fetch_card_summaries``
-memoizes the summary list briefly (with a per-card lock so concurrent
-callers coalesce) so one search costs one Scryfall pagination, not two.
+The single-card fan-out runs every shop concurrently, and each shop's
+enrichment plus the ships-to-JP scraper want the same card's printings.
+``fetch_card_summaries`` memoizes the summary list briefly (with a
+per-card lock so concurrent callers coalesce) so one search costs one
+Scryfall pagination.
 """
-import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -25,13 +25,10 @@ from time import monotonic
 
 import requests
 
-from ..utils import get_fx
-from .base import MtgScrapper
 from .html_base import (
     ScraperFetchError,
     decode_json_response,
     raise_for_response,
-    to_jpy,
 )
 from .html_base import make_session as _make_session
 from .variants import (
@@ -46,7 +43,7 @@ from .variants import (
 
 SEARCH_URL = "https://api.scryfall.com/cards/search"
 
-# TCGPlayer product page, shared with the ships-to-JP scraper. The bare
+# TCGPlayer product page, used by the ships-to-JP scraper. The bare
 # page mixes finishes (cheap foils float to the top), so links built
 # from it should append Printing/Language/Condition filters.
 TCGPLAYER_PRODUCT_URL = "https://www.tcgplayer.com/product/{product_id}"
@@ -64,7 +61,7 @@ def make_session() -> requests.Session:
     })
 
 
-# Module-level Session shared across all ScryfallScrapper instances.
+# Module-level Session shared by every caller of fetch_card_summaries.
 _SHARED_SESSION = make_session()
 
 
@@ -111,9 +108,10 @@ def summarize_page(page: dict, target_lower: str) -> list[dict]:
 
     One dict per printing: ``name`` (canonical casing), ``set``,
     ``set_name``, ``number`` (normalised collector number), ``variant``
-    (``variants`` tags), ``usd`` (TCGPlayer market price, float | None),
-    ``tcgplayer_id`` (int | None) and ``link``. Everything both TCGPlayer
-    shops and the variant enrichment need, nothing else — summaries for a
+    (``variants`` tags), ``usd`` (TCGPlayer market price, float | None:
+    the ships-to-JP scraper tries priced printings first), ``tcgplayer_id``
+    (int | None) and ``link``. Everything the ships-to-JP scraper and the
+    variant enrichment need, nothing else — summaries for a
     whole walk stay small enough to memoize while the raw pages are
     dropped one at a time.
     """
@@ -138,35 +136,6 @@ def summarize_page(page: dict, target_lower: str) -> list[dict]:
             "link": purchase_uris.get("tcgplayer") or card.get("scryfall_uri") or "",
         })
     return summaries
-
-
-def record_from_summary(summary: dict, fx_jpy_per_usd: float) -> dict | None:
-    """Project one summary into the shared record shape; None without a price."""
-    usd = summary["usd"]
-    if usd is None:
-        return None
-    # prices.usd is the non-foil market price, so link to the matching
-    # listing view: Scryfall's affiliate URL opens the unfiltered page,
-    # where cheap foils at the top read as a price mismatch.
-    if summary["tcgplayer_id"]:
-        link = (
-            TCGPLAYER_PRODUCT_URL.format(product_id=summary["tcgplayer_id"])
-            + "?Language=English&Printing=Normal"
-        )
-    else:
-        link = summary["link"]
-    return {
-        "shop": "TCGPlayer market",
-        "card": summary["name"],
-        "set": summary["set"],
-        "number": summary["number"],
-        "variant": summary["variant"],
-        "price_jpy": to_jpy(usd, fx_jpy_per_usd),
-        "price_usd": usd,
-        "stock": None,
-        "condition": "NM",
-        "link": link,
-    }
 
 
 def iter_search_pages(
@@ -211,7 +180,7 @@ def _walk_summaries(card_name: str, session: requests.Session) -> list[dict]:
 
 
 # Memo for fetch_card_summaries. TTL is short — it only needs to span one
-# fan-out so the two TCGPlayer shops share a single pagination. The
+# fan-out so every caller in one search shares a single pagination. The
 # per-card lock doubles as a singleflight: the second shop's thread blocks
 # on the first walk and then reads the fresh memo entry. Errors are never
 # cached. Custom sessions (tests) bypass the memo entirely.
@@ -247,7 +216,7 @@ def fetch_card_summaries(
 ) -> list[dict]:
     """Per-printing summaries for an exact card name, briefly memoized.
 
-    Consumed by both ``ScryfallScrapper`` (market-price records) and the
+    Consumed by the variant enrichment (printing resolution) and the
     TCGPlayer ships-to-JP scraper (product-id resolution).
     """
     if session is not None and session is not _SHARED_SESSION:
@@ -265,28 +234,3 @@ def fetch_card_summaries(
             _summaries_cache[key] = (monotonic(), summaries)
             _evict_summaries_locked()
         return summaries
-
-
-class ScryfallScrapper(MtgScrapper):
-    def __init__(
-        self,
-        fx: float | None = None,
-        session: requests.Session | None = None,
-    ):
-        super().__init__()
-        self.fx = fx if fx is not None else get_fx("jpy")
-        self.session = session if session is not None else _SHARED_SESSION
-        self.logger = logging.getLogger("mtgcompare.scrapers.scryfall")
-
-    def get_prices(self, card_name: str) -> list[dict]:
-        t0 = monotonic()
-        records = [
-            record
-            for summary in fetch_card_summaries(card_name, self.session)
-            if (record := record_from_summary(summary, self.fx)) is not None
-        ]
-        self.logger.info(
-            "event=shop_query shop='Scryfall' card=%r rows=%d duration_ms=%d",
-            card_name, len(records), int((monotonic() - t0) * 1000),
-        )
-        return records

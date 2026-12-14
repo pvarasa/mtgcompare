@@ -4,7 +4,7 @@
 so the cache stores rows that already carry the Scryfall-resolved collector
 number, treatment tags and set code (see ``variants.enrich_records``). The
 printings come from ``scryfall.fetch_card_summaries``, memoized per search
-and shared with the two TCGPlayer shops, so the same fan-out costs one
+and shared with the TCGPlayer → JP scraper, so the same fan-out costs one
 Scryfall pagination however many shops ask.
 
 Enrichment is best-effort: a Scryfall failure returns the shop's rows as

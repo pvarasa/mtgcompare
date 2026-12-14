@@ -222,8 +222,7 @@ The `users` table is keyed on `workos_user_id`; inventory rows continue to key o
   not `defer` (deferred scripts wait for the stream to end), and rows /
   controls are shared macros in `_results.html`. Tests stub shops under the
   real fan-out with the `fake_shops` fixture (`tests/conftest.py`).
-- TCGPlayer appears as two shops: **TCGPlayer market** (Scryfall's `prices.usd`,
-  a US-centric reference price — not a purchasable offer) and **TCGPlayer → JP**
+- TCGPlayer appears as one shop, **TCGPlayer → JP**
   (`scrapers/tcgplayer.py`, the cheapest NM/LP English offers that ship to
   Japan via the undocumented `mp-search-api` listings endpoint — the scraper
   emits/caches up to two offers per printing, cheapest by item price and
@@ -232,18 +231,21 @@ The `users` table is keyed on `workos_user_id`; inventory rows continue to key o
   shipping). `price_jpy` is the item price like every other shop; the offer's
   own seller shipping rides along as `ship_jpy` (persisted in
   `shop_listings.ship_jpy`).
-  **Honesty rule:** every price row is either an offer the user can find
-  at that price or is labelled as a reference. The `reference` flag in
-  `registry._SHOPS` (derived set: `REFERENCE_SHOPS`, Jinja global
-  `reference_shops`) marks TCGPlayer market: it renders a "reference" tag
-  and a "view" link, never gets the "cheapest" badge (template +
-  `static/resultfilters.js`), and decklist pricing skips it. TCGPlayer → JP
+  **Honesty rule:** every price row is an offer the user can find at that
+  price. Until v1.22 a **TCGPlayer market** row (Scryfall's `prices.usd`,
+  the average of US sales) was shown labelled "reference"; it read as
+  confusing next to real offers and was removed along with the
+  `reference` registry flag, so the "cheapest" badge is simply the first
+  visible row (template + `static/resultfilters.js`). Don't bring back a
+  price nobody sells at. TCGPlayer → JP
   rows name the seller (`seller`, persisted in `shop_listings.seller`; a
   cached offer without it is stale) and always show their shipping,
   because TCGPlayer's buy box features a different listing (cheapest
   landed, often a Direct seller) than our cheapest-item offer.
-  Both shops resolve printings through the same memoized Scryfall lookup
-  (`scryfall.fetch_card_summaries`) so one search costs one Scryfall pagination.
+  It and the variant enrichment resolve printings through the same memoized
+  Scryfall lookup (`scryfall.fetch_card_summaries`, not a shop itself; the
+  canary `test_scryfall_printing_lookup` watches it) so one search costs one
+  Scryfall pagination.
 - The `marketplace` flag in `registry._SHOPS` (derived set: `MARKETPLACE_SHOPS`)
   marks shops whose records carry per-offer `ship_jpy`. Consequences, all
   driven from that one flag: decklist pricing skips them

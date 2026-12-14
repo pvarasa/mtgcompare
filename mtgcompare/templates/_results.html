@@ -35,24 +35,16 @@
 {# One offer. data-sort is the value the table is ordered by, which is
    where lateresults.js inserts a row that arrives late. #}
 {% macro result_row(r, card_name, include_shipping, is_cheapest=false) %}
-  {% set is_ref = r.shop in reference_shops %}
   {% set is_mp = r.shop in marketplace_shops %}
   {% set offer_ship = r.get('ship_jpy') if is_mp else none %}
-  <tr class="{% if is_cheapest %}cheapest{% endif %}{% if is_ref %} reference{% endif %}"
+  <tr class="{% if is_cheapest %}cheapest{% endif %}"
       data-set="{{ r.set }}"
       data-variant="{{ '?' if r.variant is none else r.variant }}"
       data-number="{{ r.number or '' }}"
       data-sort="{{ r.price_jpy_with_shipping if include_shipping else r.price_jpy }}"
-      {% if is_ref %}data-reference="1"{% endif %}
       {% if is_mp %}data-marketplace="1"{% endif %}>
     <td>
       <span class="flag">{{ shop_flags.get(r.shop, '') }}</span>{{ r.shop }}
-      {% if is_ref %}
-        <details class="explain ref-tag">
-          <summary title="What does this mean?">reference <span class="explain-icon" aria-hidden="true">?</span></summary>
-          <span class="explain-text">The average of recent TCGPlayer sales in the US, not an offer you can buy. Sellers who ship to Japan usually ask more, plus shipping, so TCGPlayer's page won't show this price.</span>
-        </details>
-      {% endif %}
       {% if is_cheapest %}<span class="badge">cheapest</span>{% endif %}
       {% if r.get('seller') %}<div class="offer-note">sold by {{ r.seller }}</div>{% endif %}
     </td>
@@ -82,11 +74,7 @@
     <td class="num">{{ r.stock if r.stock is not none else "—" }}</td>
     <td>{{ r.condition }}</td>
     <td>
-      {% if is_ref %}
-        <a href="{{ r.link }}" target="_blank" rel="noopener noreferrer" title="TCGPlayer's product page. Its prices won't match this average.">view</a>
-      {% else %}
-        <a href="{{ r.link }}" target="_blank" rel="noopener noreferrer">open</a>
-      {% endif %}
+      <a href="{{ r.link }}" target="_blank" rel="noopener noreferrer">open</a>
     </td>
   </tr>
 {% endmacro %}

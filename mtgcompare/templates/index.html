@@ -210,30 +210,6 @@
     padding: 0 .15rem;
   }
   .version-number { color: var(--muted); font-size: .8rem; }
-  /* A reference price (an average of sales) is shown, never sold. */
-  #results-table tr.reference td { color: var(--muted); }
-  .ref-tag { margin-left: .4rem; }
-  .ref-tag > summary {
-    padding: .05rem .4rem;
-    font-size: .72rem;
-    border: 1px dashed var(--muted);
-    border-radius: 4px;
-    color: var(--muted);
-  }
-  .ref-tag[open] > summary { border-style: solid; }
-  /* Drawn, not a glyph: "ⓘ" is missing from the page font (renders as a box). */
-  .explain-icon {
-    display: inline-block;
-    width: .95em;
-    height: .95em;
-    margin-left: .15rem;
-    border: 1px solid currentColor;
-    border-radius: 50%;
-    font-size: .85em;
-    line-height: .9em;
-    text-align: center;
-    vertical-align: .05em;
-  }
   .offer-note { color: var(--muted); font-size: .75rem; font-weight: normal; }
   td.num .offer-note { white-space: nowrap; }
   .results-note { color: var(--muted); font-size: .8rem; margin: .5rem 0 0; }
@@ -373,7 +349,7 @@
         </label>
         <span data-shop-filter-summary style="font-size:.8rem; color:var(--muted);"></span>
       </div>
-      {# Marketplace, reference and too-slow shops are skipped by decklist
+      {# Marketplace and too-slow shops are skipped by decklist
          pricing, so their checkbox is hidden from this form only — the
          single-card form above keeps it. #}
       <div class="shop-filter" data-shop-filter-panel
@@ -478,14 +454,10 @@
           </tr>
         </thead>
         <tbody>
-          {# "cheapest" goes to the first row you can actually buy: a reference
-             price (an average of sales) never wins it. resultfilters.js
-             re-applies the same rule when the filters hide rows. #}
-          {% set badge = namespace(given=false) %}
+          {# "cheapest" goes to the first row; resultfilters.js moves it to
+             the first visible row when the filters hide rows. #}
           {% for r in results %}
-            {% set is_cheapest = r.shop not in reference_shops and not badge.given %}
-            {% if is_cheapest %}{% set badge.given = true %}{% endif %}
-            {{ result_row(r, card_name, include_shipping, is_cheapest) }}
+            {{ result_row(r, card_name, include_shipping, loop.first) }}
           {% endfor %}
         </tbody>
       </table>
