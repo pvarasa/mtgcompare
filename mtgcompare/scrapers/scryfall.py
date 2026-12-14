@@ -181,7 +181,7 @@ def _walk_summaries(card_name: str, session: requests.Session) -> list[dict]:
 
 # Memo for fetch_card_summaries. TTL is short — it only needs to span one
 # fan-out so every caller in one search shares a single pagination. The
-# per-card lock doubles as a singleflight: the second shop's thread blocks
+# per-card lock doubles as a singleflight: a second caller's thread blocks
 # on the first walk and then reads the fresh memo entry. Errors are never
 # cached. Custom sessions (tests) bypass the memo entirely.
 _SUMMARIES_TTL_S = 60.0

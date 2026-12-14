@@ -46,9 +46,11 @@ Two behaviours are shared rather than left to each shop:
   runs in one gunicorn worker, so its own burst is paced, but searches
   in different workers (prod: 2 pods × 2 workers) are not coordinated.
 
-Hareruya and Scryfall don't fit this shape (multi-step API call,
-JSON-only) so they keep their own classes; they share ``USER_AGENT``
-and ``make_session`` but skip the base class.
+Hareruya (search API + render endpoint), The Mythic Store (Storefront
+GraphQL) and TCGPlayer → JP (listings API per printing) don't fit this
+shape, so they subclass ``MtgScrapper`` directly; they still share
+``make_session`` (and with it ``USER_AGENT``) and the error types. So does
+the Scryfall printing lookup, which isn't a shop.
 """
 import logging
 import os

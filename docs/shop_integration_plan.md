@@ -12,7 +12,11 @@ The candidate list comes from the shops that **Wisdom Guild's WONDER** price agg
 - Cardshop Serra (`mtgcompare/scrapers/serra.py`) — biggest indexed inventory (~1.19M); was ec-cube, a Shopify storefront since 2026
 - BLACK FROG (`mtgcompare/scrapers/blackfrog.py`) — first ColorMe-platform shop (~119k indexed); legacy `/shop/shopbrand.html?search=…` URL, EUC-JP encoded
 - MINT MALL (`mtgcompare/scrapers/mintmall.py`) — multi-tenant ec-cube marketplace (~90k indexed); per-spec stock + price come from a `specificationTreeSearchProductsTree` JS const, not the listing markup. **Paused** since 2026-10-22 (the site is down for a security review; see the registry).
+- BIGWEB (`mtgcompare/scrapers/bigweb.py`, v1.19.0) — BIG MAGIC's web shop. The storefront sits behind a Cloudflare JS challenge, but the plain JSON API its Angular app reads (`api.bigweb.co.jp/products`) has no gate, so no anti-bot client was needed
+- Nukenin — カードショップ抜忍 (`mtgcompare/scrapers/nukenin.py`, v1.20.0) — EC-CUBE 4; English names do find cards (the 2026-05 probe's 0 below was a selector miss). Single-card search only: too slow for decklists
+- Azumaya — カードショップあずまや (`mtgcompare/scrapers/azumaya.py`, v1.20.0) — EC-CUBE 3; the set code is only on the product page
 - TokyoMTG (`mtgcompare/scrapers/tokyomtg.py`) — *not on the WONDER list, separate integration*
+- The Mythic Store (`mtgcompare/scrapers/mythic.py`, v1.18.0) — *Canada, ships to Japan; not on the WONDER list.* Shopify Storefront GraphQL, priced in CAD
 - TCGPlayer → JP (`mtgcompare/scrapers/tcgplayer.py`) — *US, not on the WONDER list.* Finds the cheapest NM/LP offers that ship to Japan via the undocumented `mp-search-api` listings endpoint, carrying each offer's real shipping as `ship_jpy` (`marketplace=True` in the registry → excluded from decklist totals).
 
 **Removed:**
@@ -24,7 +28,7 @@ The candidate list comes from the shops that **Wisdom Guild's WONDER** price agg
 
 - **MTG Guild** (~135k indexed). Listing search and product detail pages neither expose set codes nor have any structured data, breadcrumbs, or JSON-LD from which to extract them. Without set info, our records would pollute price comparisons. Defer until the shop's listing format changes or until we add a set-code inference layer.
 
-Of the 26 shops surfaced by WONDER, we have integrated 7 (Hareruya, SingleStar, Card Rush, Cardshop Serra, BLACK FROG, MINT MALL, and ENNDAL GAMES, since removed). The remaining 19 are the candidates below.
+Of the 26 shops surfaced by WONDER, we have integrated 9 (Hareruya, SingleStar, Card Rush, Cardshop Serra, BLACK FROG, MINT MALL, BIGWEB, Nukenin, and ENNDAL GAMES, since removed). The remaining 17 are the candidates below.
 
 ## Wisdom Guild itself — not a viable backend
 
@@ -88,7 +92,7 @@ as ones we already ingest," which the anchors put at roughly **15–100**.
 | Takaoka | BASE | — | — | **Fuzzy search**: `/items?q=` returns a whole MTG grid (24 cards/page) that ignores the query term — real depth unmeasured. Titles *are* clean bilingual MTG; worth a manual look, but `q=` isn't a usable single-card lookup. |
 | Hamaya | ColorMe | — | — | Fuzzy search, only ~2 cards/page surfaced. |
 | Manzokuya | ec-cube | 0 | 0/8 | **No English (or JP) card-node match** — search returns 0 shelf items even for 渦まく知識. Not an easy English-searchable shop. |
-| Nukenin | ec-cube | 0 | 0/8 | No card-node match for English names. |
+| ~~Nukenin~~ | ec-cube | 0 | 0/8 | **Integrated** in v1.20.0: English-name search works; the probe's selector missed its markup. |
 | CARDMAX | ColorMe | 0 | 0/8 | No card-node match for English names. |
 | Gemutlich | ColorMe | 0 | 0/8 | No card-node match for English names. |
 
@@ -102,7 +106,9 @@ as ones we already ingest," which the anchors put at roughly **15–100**.
    Nukenin, CARDMAX, and Gemütlich return *zero* parseable products for English
    card names — their search needs Japanese names, i.e. a JP↔EN name table
    (the Tier-2 effort the plan only attributed to Famicomkun). They are **not**
-   ½-day ColorMe/ec-cube config jobs.
+   ½-day ColorMe/ec-cube config jobs. (Nukenin turned out to be a probe
+   miss and was integrated in v1.20.0; re-check the others by hand before
+   writing them off.)
 3. **A clean `requests` GET ≠ a usable single-card search.** Takaoka (BASE) and
    Hamaya return HTTP 200 with MTG grids, but `q=`/`keyword=` doesn't actually
    filter to the queried card — so they can't back the per-card fan-out without
@@ -113,7 +119,7 @@ as ones we already ingest," which the anchors put at roughly **15–100**.
 
 ## Integration tiers
 
-The 24 unintegrated shops cluster onto 4 e-commerce platforms plus a few customs. Most are scrapable today with the same `requests + selectolax` pattern used in `singlestar.py` (selectolax replaced BeautifulSoup project-wide in v1.6.8 for ~75% lower parse-tree memory).
+The WONDER shops cluster onto 4 e-commerce platforms plus a few customs. Most are scrapable today with the same `requests + selectolax` pattern used in `singlestar.py` (selectolax replaced BeautifulSoup project-wide in v1.6.8 for ~75% lower parse-tree memory).
 
 ### Tier 1 — Easy (~½ day per shop, less with shared base classes)
 
@@ -137,8 +143,7 @@ The 24 unintegrated shops cluster onto 4 e-commerce platforms plus a few customs
 | Shop | URL |
 |---|---|
 | まんぞく屋 | https://shopmanzokuya.com/ |
-| MINT MALL | https://www.mint-mall.net/ |
-| カードショップ抜忍 | https://nukeninmtg.com/ |
+| ~~カードショップ抜忍~~ | ~~https://nukeninmtg.com/~~ — **integrated** |
 | ~~Cardshop Serra~~ | ~~https://cardshop-serra.com/mtg~~ — **integrated** |
 | ~~MINT MALL~~ | ~~https://www.mint-mall.net/~~ — **integrated** |
 
@@ -156,7 +161,7 @@ The 24 unintegrated shops cluster onto 4 e-commerce platforms plus a few customs
 
 | Shop | URL | Search pattern |
 |---|---|---|
-| ~~ENNDAL GAMES~~ | ~~https://www.enndalgames.com/~~ — **integrated** | `/products/list.php?mode=search&name=…` |
+| ~~ENNDAL GAMES~~ | ~~https://www.enndalgames.com/~~ — **removed** (v1.15.2, see above) | `/products/list.php?mode=search&name=…` |
 | カードショップはま屋 | https://www.cardshophamaya.com/ | `/?mode=srh&keyword=…` |
 | 高岡サブカルチャーズ | https://shop.takaoka-sc.com/ | BASE platform: `/items?q=…` |
 | GOODGAME | https://goodgame.co.jp/ | Shopify: `/search?q=…` |
@@ -174,10 +179,10 @@ The 24 unintegrated shops cluster onto 4 e-commerce platforms plus a few customs
 
 | Shop | URL | Notes |
 |---|---|---|
-| BIGWEB | https://mtg.bigweb.co.jp/ | Returns 403 with Cloudflare "Just a moment…" JS challenge. Needs Playwright or `curl_cffi`/`cloudscraper`. Major shop, worth the work. |
-| ドラゴンスター | https://dorasuta.jp/mtg | Same Cloudflare protection. Also a major shop. |
+| ~~BIGWEB~~ | ~~https://mtg.bigweb.co.jp/~~ | **Integrated** in v1.19.0 without fighting the challenge: the storefront's own Angular app reads an ungated JSON API (`api.bigweb.co.jp`). |
+| ドラゴンスター | https://dorasuta.jp/mtg | Cloudflare JS challenge. A major shop. |
 
-These two would mean introducing a headless browser dependency or a TLS-fingerprint-faking HTTP client — a meaningful infrastructure decision (slower, heavier containers, harder CI). If pursued, do them together behind one shared anti-bot HTTP-client wrapper.
+Before reaching for a headless browser or a TLS-fingerprint-faking HTTP client (slower, heavier containers, harder CI), look for the JSON API behind the storefront, as BIGWEB had.
 
 ### Skip — no online store found
 
@@ -190,21 +195,17 @@ These two would mean introducing a headless browser dependency or a TLS-fingerpr
 
 Revised after the 2026-05-26 volume probe (see "Measured volume" above).
 
-0. **ENNDAL GAMES — blocked on cluster DNS.** Public DNS recovered but the
-   prod cluster still can't resolve `www.enndalgames.com` (see above). Stays
-   disabled until an in-pod resolution check passes; no app change needed then
-   beyond flipping the flag.
 1. **GOODGAME first** — the highest-volume candidate (≈95 med/staple, on par with
    Card Rush) and the simplest endpoint (Shopify `/search?q=`). Its
    `【EN】<JP>/<EN> [SET]` titles match the existing bilingual-name parsers.
-2. **Refactor: shared platform base classes.** Add
-   `mtgcompare/scrapers/_platforms/{ocnk,colorme,eccube}.py`. Each per-shop
-   subclass is then ~30 lines. SingleStar's bilingual-name logic maps cleanly.
+2. **Shared platform parsers.** `mtgcompare/scrapers/ocnk.py` already holds
+   the ocnk.net listing-cell parser Card Rush and SingleStar share; do the
+   same for ColorMe and EC-CUBE when a second shop on either needs it.
 3. **ocnk tail behind the base class** — Todo (16) > Kurowaku (7) > F-conclave (4).
    Cheap config once the ocnk base exists. Skip Genki302 (English search empty).
 4. **Suzunone** (modern ColorMe, results in `.productlist_list`, ≈7/staple).
-5. **BIGWEB + ドラゴンスター** together once a decision is made on anti-bot HTTP infra.
-6. **JP-name-table tier (was mis-filed as Tier 1):** Manzokuya, Nukenin, CARDMAX,
+5. **ドラゴンスター**: look for an ungated API first (BIGWEB had one).
+6. **JP-name-table tier (was mis-filed as Tier 1):** Manzokuya, CARDMAX,
    Gemütlich return nothing for English names — they need a JP↔EN name table
    first, same as **Famicomkun**. Group them with Famicomkun + Toretoku as the
    name-table-dependent batch. Verify Takaoka/Hamaya have a query-respecting
@@ -213,7 +214,7 @@ Revised after the 2026-05-26 volume probe (see "Measured volume" above).
 
 ## Notes for whoever picks this up
 
-- Most Japanese shops list cards as `【英語版】<JP name>/<EN name> [<SET>-<color/rarity>]`. The `_clean_english_name` regex pattern in `singlestar.py:46` is a good starting point.
+- Most Japanese shops list cards as `【英語版】<JP name>/<EN name> [<SET>-<color/rarity>]`. The `_clean_english_name` regex pattern in `singlestar.py` is a good starting point.
 - Every new shop gets a canary entry in `tests/test_canary.py` (daily HTML/API drift detection) — part of the definition of done.
 - Shops whose offers carry per-seller shipping (marketplace model, e.g. TCGPlayer → JP) set `marketplace=True` in `registry._SHOPS` and emit per-offer `ship_jpy` on each record. That one flag excludes them from decklist totals, pins their flat shipping to ¥0, and hides their shipping-override row in the UI.
 - Currency: all shops price in JPY; the existing `utils.get_fx("jpy")` path is reused.

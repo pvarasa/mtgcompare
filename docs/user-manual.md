@@ -126,8 +126,8 @@ that's still showing.
 
 1. Tick **Include shipping**.
 2. Each shop shows how much one order's shipping costs. ¥385 for Japanese
-   shops, ¥1,000 for The Mythic Store and ¥2,000 for TCGPlayer are guesses;
-   change them to what you actually pay. TCGPlayer → JP uses each seller's real shipping, so there's
+   shops and ¥1,000 for The Mythic Store are guesses; change them to what you
+   actually pay. TCGPlayer → JP uses each seller's real shipping, so there's
    nothing to set.
 
 Search again and the list is sorted by **price + shipping**, with a

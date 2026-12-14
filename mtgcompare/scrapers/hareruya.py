@@ -3,8 +3,8 @@
 Uses Hareruya's internal JSON search API + lazy render endpoint directly —
 no browser, no Selenium. Two HTTP calls per search, so this scraper uses
 its own class structure rather than the shared ``HtmlSearchScrapper``
-base, but it still pulls ``USER_AGENT`` and ``make_session`` from
-``_base`` for consistency.
+base, but it still takes ``make_session``, the error types and ``to_usd``
+from ``html_base`` for consistency.
 
 The search API returns at most ``rows`` docs per call, so popular cards
 are paged (Sol Ring: 172 matching docs on 2026-10-02, and only the first
