@@ -1,0 +1,45 @@
+
+Summary:
+  Total:	39.9866 secs
+  Slowest:	17.0030 secs
+  Fastest:	0.0412 secs
+  Average:	1.2292 secs
+  Requests/sec:	28.7596
+  
+
+Response time histogram:
+  0.041 [1]	|
+  1.737 [1038]	|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■
+  3.434 [79]	|■■■
+  5.130 [10]	|
+  6.826 [2]	|
+  8.522 [3]	|
+  10.218 [4]	|
+  11.914 [0]	|
+  13.611 [0]	|
+  15.307 [0]	|
+  17.003 [6]	|
+
+
+Latency distribution:
+  10%% in 0.3339 secs
+  25%% in 0.5162 secs
+  50%% in 1.1911 secs
+  75%% in 1.4536 secs
+  90%% in 1.7023 secs
+  95%% in 2.4807 secs
+  99%% in 8.3706 secs
+
+Details (average, fastest, slowest):
+  DNS+dialup:	0.0000 secs, 0.0000 secs, 0.0035 secs
+  DNS-lookup:	0.0000 secs, 0.0000 secs, 0.0000 secs
+  req write:	0.0000 secs, 0.0000 secs, 0.0008 secs
+  resp wait:	1.2290 secs, 0.0411 secs, 17.0001 secs
+  resp read:	0.0001 secs, 0.0000 secs, 0.0078 secs
+
+Status code distribution:
+  [200]	1143 responses
+
+Error distribution:
+  [7]	Get "http://127.0.0.1:8002/search?card=Force%20of%20Will": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+

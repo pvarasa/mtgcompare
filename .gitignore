@@ -19,3 +19,8 @@ mtgjson/
 
 .tk_home.html
 .tk_search.html
+
+# bench harness — compiled binary is not source (results snapshots are
+# kept in-tree so numbers in bench/README.md remain reproducible)
+bench/goport
+
