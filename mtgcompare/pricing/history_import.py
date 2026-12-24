@@ -362,9 +362,9 @@ def _ndjson_to_csv(ndjson_path: Path, csv_path: Path) -> int:
             row = json.loads(line)
             uuid = row["uuid"]
             for finish in ("normal", "foil", "etched"):
-                for date, price in (row.get(finish) or {}).items():
+                for market_date, price in (row.get(finish) or {}).items():
                     if price is not None:
-                        writer.writerow([uuid, finish, date, price])
+                        writer.writerow([uuid, finish, market_date, price])
                         count += 1
     logger.info(
         "event=phase_done phase=ndjson_to_csv rows=%d duration_ms=%d csv_bytes=%d",
